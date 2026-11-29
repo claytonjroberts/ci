@@ -6,6 +6,7 @@ An ADR records one decision: the problem, what was chosen, what it costs and wha
 |-----|----------|
 | [0001](0001-shared-setup-and-checks.md) | Share the toolchain setup and a checks workflow; keep deploys in each repo |
 | [0002](0002-public-repo-without-secrets.md) | Keep this repo public and free of secrets |
+| [0003](0003-self-hosted-runners-only.md) | Run CI only on self-hosted runners, and queue when they're busy |
 
 ## When to write one
 

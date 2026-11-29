@@ -16,9 +16,9 @@ jobs:
     uses: claytonjroberts/ci/.github/workflows/checks.yml@v1
     with:
       commands: '["just lint", "just type-check", "just test"]'
+      runs-on: '["self-hosted", "linux"]' # required: CI runs only on self-hosted runners (ADR 0003)
       # node-version: "22"           # also installs pnpm, pinned by package.json's packageManager
       # pnpm-dir: web                # where that package.json and pnpm-lock.yaml live
-      # runs-on: '["self-hosted", "linux"]'
       # sync: uv sync --locked --all-groups
 ```
 

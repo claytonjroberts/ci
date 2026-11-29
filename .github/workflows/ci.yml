@@ -8,6 +8,8 @@ on:
 permissions:
   contents: read
 
+# The one repo on hosted runners: it's public, so they cost nothing, and a self-hosted runner
+# would run any fork's PR on the host (ADR 0003).
 jobs:
   # This commit's setup action; checks.yml below runs the released one at v1.
   setup:
@@ -27,4 +29,5 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       commands: '["just --version"]'
+      runs-on: '"ubuntu-latest"'
       sync: ""

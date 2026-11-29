@@ -38,8 +38,9 @@ queued jobs, not as a bill.
 
 **Negative / risks:** a burst of PRs waits for the self-hosted runners instead of finishing in parallel;
 a dead runner host stalls all CI until it's back. A repo whose runner isn't registered queues forever, so
-a new repo needs its runner set up before its first workflow. Moving `v1` with this change breaks a caller
-that doesn't pass `runs-on` yet: repoint every caller first.
+a new repo needs its runner set up before its first workflow. Requiring `runs-on` is a breaking input
+change, but it stays on `v1` rather than `v2`: every caller already passes `runs-on` once its own change
+to name a self-hosted runner lands, so `v1` moves only after those.
 
 ## Alternatives considered
 

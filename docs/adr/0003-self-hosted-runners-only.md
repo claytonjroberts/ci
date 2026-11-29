@@ -1,4 +1,4 @@
-# ADR 0003: Run CI only on self-hosted runners, and queue when they're busy
+# ADR 0003: Run private repos' CI only on self-hosted runners, and queue when they're busy
 
 **Status:** Accepted — 2026-11-29
 **Deciders:** Clayton

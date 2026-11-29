@@ -10,7 +10,7 @@ on:
         type: string
         required: true
       runs-on:
-        description: JSON runner label or array of labels, e.g. '["self-hosted", "linux"]'. No default, so no job lands on a hosted runner by omission (ADR 0003).
+        description: JSON runner label or array of labels, e.g. '["self-hosted", "my-runner"]'. No default, so no job lands on a hosted runner by omission (ADR 0003).
         type: string
         required: true
       timeout-minutes:

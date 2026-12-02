@@ -63,7 +63,7 @@ jobs:
       - id: configured
         shell: bash
         run: |
-          if [ -f ty.toml ] || grep -qs '^\[tool\.ty' pyproject.toml; then
+          if [ -f ty.toml ] || grep -qs '^\[tool\.ty[].]' pyproject.toml; then
             echo "yes=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.configured.outputs.yes

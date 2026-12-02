@@ -6,7 +6,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 | Path | What it is |
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
-| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, plus actionlint |
+| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, actionlint, and ty 1.0 when the repo configures ty |
 
 ## Use
 
@@ -21,6 +21,9 @@ jobs:
       # runs-on: '["self-hosted", "linux"]'
       # sync: uv sync --locked --all-groups
 ```
+
+To turn on the ty check, add `[tool.ty]` to `pyproject.toml` (or a `ty.toml`) once `uvx ty@1.0.0 check`
+passes ([ADR 0003](docs/adr/0003-ty-check-opt-in-by-config.md)).
 
 A job that needs services, artifacts or secrets stays in the repo and uses the action directly:
 

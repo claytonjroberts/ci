@@ -54,6 +54,26 @@ jobs:
           pnpm-dir: ${{ inputs.pnpm-dir }}
       - run: ${{ matrix.command }}
 
+  # A repo opts in by configuring ty (ADR 0003); until then every step but the check skips.
+  ty:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: configured
+        shell: bash
+        run: |
+          if [ -f ty.toml ] || grep -qs '^\[tool\.ty' pyproject.toml; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.configured.outputs.yes
+        uses: claytonjroberts/ci/setup@v1
+        with:
+          python-version: ${{ inputs.python-version }}
+          sync: ${{ inputs.sync }}
+      - if: steps.configured.outputs.yes
+        run: uvx ty@1.0.0 check
+
   actionlint:
     if: inputs.actionlint
     runs-on: ${{ fromJSON(inputs.runs-on) }}

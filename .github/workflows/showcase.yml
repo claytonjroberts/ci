@@ -1,0 +1,107 @@
+name: Showcase
+
+# Renders a product's showcase shots with the caller's own command, then opens or updates one pull request
+# on the site repo that drops them in (ADR 0004). The caller owns how its UI is staged and captured; this
+# owns the toolchain and the hand-off. Nothing changes on the site when the pixels don't.
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: Shell command that writes the shots (webp/png) into out-dir, e.g. `just showcase`.
+        type: string
+        required: true
+      out-dir:
+        type: string
+        default: showcase
+      site-repo:
+        description: owner/name of the site that shows the shots.
+        type: string
+        required: true
+      site-dir:
+        description: Directory in site-repo the shots are copied into, by file name.
+        type: string
+        required: true
+      runs-on:
+        description: JSON runner label or array of labels.
+        type: string
+        default: '"ubuntu-latest"'
+      timeout-minutes:
+        type: number
+        default: 15
+      python-version:
+        type: string
+        default: ""
+      sync:
+        type: string
+        default: uv sync --locked
+      node-version:
+        type: string
+        default: ""
+      pnpm-dir:
+        type: string
+        default: .
+    secrets:
+      site-token:
+        description: Token that can push a branch and open a pull request on site-repo. Unset, the shots render but no PR opens.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    # One run per product at a time, newest wins: they all push the same branch.
+    concurrency:
+      group: showcase-${{ github.repository }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: claytonjroberts/ci/setup@v1
+        with:
+          python-version: ${{ inputs.python-version }}
+          sync: ${{ inputs.sync }}
+          node-version: ${{ inputs.node-version }}
+          pnpm-dir: ${{ inputs.pnpm-dir }}
+      - run: ${{ inputs.command }}
+      - name: Open or update the site PR
+        env:
+          GH_TOKEN: ${{ secrets.site-token }}
+          SITE_REPO: ${{ inputs.site-repo }}
+          SITE_DIR: ${{ inputs.site-dir }}
+          OUT_DIR: ${{ inputs.out-dir }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::No site-token: rendered $(ls "$OUT_DIR"), opened no PR on $SITE_REPO."
+            exit 0
+          fi
+          product="${GITHUB_REPOSITORY#*/}"
+          branch="showcase/$product"
+          site="$RUNNER_TEMP/site"
+          git clone --quiet --depth 1 "https://x-access-token:$GH_TOKEN@github.com/$SITE_REPO.git" "$site"
+          mkdir -p "$site/$SITE_DIR"
+          cp "$OUT_DIR"/* "$site/$SITE_DIR/"
+          cd "$site"
+          git add -- "$SITE_DIR"
+          if git diff --cached --quiet; then
+            echo "The site already shows these shots; closing any stale PR by deleting its branch."
+            git push --quiet origin --delete "$branch" 2>/dev/null || true
+            exit 0
+          fi
+          if git fetch --quiet --depth 1 origin "$branch" 2>/dev/null \
+            && git diff --cached --quiet FETCH_HEAD -- "$SITE_DIR"; then
+            echo "The open PR already has these shots."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898283+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "Showcase: $product's shots as of $GITHUB_SHA"
+          # One rolling branch per product, rebuilt on the site's main each run.
+          git push --quiet --force origin "HEAD:$branch"
+          if [ -z "$(gh pr list --repo "$SITE_REPO" --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --repo "$SITE_REPO" --head "$branch" --draft \
+              --title "Showcase: fresh $product shots" \
+              --body "Rendered by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID from $GITHUB_REPOSITORY@$GITHUB_SHA."
+          fi

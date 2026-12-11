@@ -7,6 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, actionlint, and ty 1.0 when the repo configures ty |
+| [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
 ## Use
 
@@ -24,6 +25,21 @@ jobs:
 
 To turn on the ty check, add `[tool.ty]` to `pyproject.toml` (or a `ty.toml`) once `uvx ty@1.0.0 check`
 passes ([ADR 0003](docs/adr/0003-ty-check-opt-in-by-config.md)).
+
+Showcase shots: the caller's command writes webp files into `out-dir`; each lands in `site-dir` by file name.
+
+```yaml
+jobs:
+  showcase:
+    uses: claytonjroberts/ci/.github/workflows/showcase.yml@v1
+    with:
+      command: just showcase
+      site-repo: owner/site
+      site-dir: site/src/assets/img/more
+      node-version: "22"
+    secrets:
+      site-token: ${{ secrets.SHOWCASE_SITE_TOKEN }} # contents + pull requests: write on site-repo
+```
 
 A job that needs services, artifacts or secrets stays in the repo and uses the action directly:
 

@@ -26,7 +26,7 @@ jobs:
 To turn on the ty check, add `[tool.ty]` to `pyproject.toml` (or a `ty.toml`) once `uvx ty@1.0.0 check`
 passes ([ADR 0003](docs/adr/0003-ty-check-opt-in-by-config.md)).
 
-Showcase shots: the caller's command writes webp files into `out-dir`; each lands in `site-dir` by file name.
+Showcase shots: the caller's command writes webp or png files into `out-dir`; each lands in `site-dir` by file name.
 
 ```yaml
 jobs:

@@ -1,3 +1,4 @@
+# One toolchain setup for every repo, in place of each repo's own (ADR 0001).
 name: Setup
 description: The toolchain every check runs with - uv, a pinned just, and optionally Node with pnpm.
 

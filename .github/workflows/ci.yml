@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # The shared ADR check reads open PRs (ADR 0006).
+  pull-requests: read
 
 jobs:
   # This commit's setup action; checks.yml below runs the released one at v1.
@@ -23,8 +25,25 @@ jobs:
           sync: ""
       - run: just --version && uv --version
 
+  # This commit's ADR checker, on throwaway repos and on this repo; checks.yml below runs the released one.
+  adr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./setup
+        with:
+          sync: ""
+      - run: uvx --python 3.13 pytest -p no:cacheprovider adr
+      - uses: ./adr
+
   checks:
     uses: ./.github/workflows/checks.yml
     with:
       commands: '["just --version"]'
       sync: ""
+      # The adr job above runs this commit's checker; the released one is adr@v1.
+      adr: false

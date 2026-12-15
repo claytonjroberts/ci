@@ -1,0 +1,13 @@
+name: ADRs
+description: Holds docs/adr records and the repo's citations of them to check_adrs.py (ADR 0006); a repo without docs/adr passes.
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+    # On a pull request it reads open PRs to tell who holds an ADR number, so the job needs `pull-requests: read`.
+    - shell: bash
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ github.token }}
+      run: uv run --no-project --python 3.13 "$GITHUB_ACTION_PATH/check_adrs.py"

@@ -25,7 +25,7 @@ jobs:
           sync: ""
       - run: just --version && uv --version
 
-  # This commit's ADR checker, on throwaway repos and on this repo; checks.yml below runs the released one.
+  # This commit's ADR checker, on throwaway repos and on this repo. The released one is adr@v1.
   adr:
     runs-on: ubuntu-latest
     timeout-minutes: 5

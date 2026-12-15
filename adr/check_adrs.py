@@ -183,9 +183,7 @@ def open_prs_records(repository: str, token: str) -> dict[int, set[str]]:
                 match.group(1)
                 for file in pr["files"]["nodes"]
                 if file["changeType"] in {"ADDED", "RENAMED", "COPIED"}
-                and (
-                    match := re.fullmatch(r"docs/adr/(\d{4}-[\w-]+\.md)", file["path"])
-                )
+                and (match := ADR_FILE.fullmatch(file["path"]))
             }
         if not page["pageInfo"]["hasNextPage"]:
             return found

@@ -8,6 +8,7 @@ An ADR records one decision: the problem, what was chosen, what it costs and wha
 | [0002](0002-public-repo-without-secrets.md) | Keep this repo public and free of secrets |
 | [0003](0003-ty-check-opt-in-by-config.md) | Run ty 1.0 in the checks workflow for every repo that configures it |
 | [0004](0004-showcase-shots-by-site-pr.md) | Render showcase shots in the product's CI and PR them into the site |
+| [0005](0005-ruff-shared-rules.md) | Lint every repo with one shared ruff rule list |
 
 ## When to write one
 

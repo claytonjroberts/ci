@@ -10,7 +10,8 @@ from pathlib import Path
 
 RECORD_NAME = re.compile(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 REFERENCE = re.compile(r"\bADR (\d{4})\b")
-ANY_SPELLING = re.compile(r"\badrs?[ _#:-]*\d+", re.IGNORECASE)
+ANY_SPELLING = re.compile(r"(?<![/+=-])\badrs?[ _#:-]*\d+", re.IGNORECASE)
+"""Not after a base64 character: a lockfile hash can spell `/adr3`."""
 ADR_FILE = re.compile(r"docs/adr/((\d{4})-[\w-]+\.md)")
 RELATIVE_LINK = re.compile(r"\]\(((?:\.\./)*docs/adr/[^)#\s]+)")
 STATUS = re.compile(
@@ -204,7 +205,8 @@ def errors(root: Path) -> list[str]:
         + reference_errors(root, found, [f for f in files if f])
         + index_errors(adr_dir)
     )
-    # On a pull request: CI checks the PR merged into main, so only another open PR can hold its numbers.
+    # On a pull request: CI checks the PR merged into its base, so only another open PR can hold its numbers.
+    # shortcut: a stacked PR misses a number main gained after its parent branched; main's push run catches it.
     if (pr := os.environ.get("PR_NUMBER")) and (token := os.environ.get("GH_TOKEN")):
         wrong += taken_first(
             open_prs_records(os.environ["GITHUB_REPOSITORY"], token), int(pr), found

@@ -20,6 +20,7 @@ on:
         type: boolean
         default: true
       adr:
+        description: "The shared ADR check. Off still needs `pull-requests: read`, which GitHub checks before `if:`."
         type: boolean
         default: true
       python-version:

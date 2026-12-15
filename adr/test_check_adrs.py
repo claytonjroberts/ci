@@ -1,8 +1,12 @@
 """Each rule `check_adrs.py` holds, on a throwaway repo."""
 
+import io
+import json
 import subprocess
+import urllib.request
 from pathlib import Path
 
+import check_adrs
 import pytest
 from check_adrs import errors, taken_first
 
@@ -123,3 +127,48 @@ def test_the_earlier_opened_pr_keeps_a_number(repo: Path) -> None:
     assert taken_first(added, 13, found) == [], (
         "a stacked PR carries its parent's record"
     )
+
+
+def test_a_base64_hash_is_not_a_reference(repo: Path) -> None:
+    write(repo, "pnpm-lock.yaml", "integrity: sha512-adr3Xq/adr7+ADR9==\n")
+    assert errors(repo) == []
+
+
+def test_open_prs_are_read_page_by_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    def page(numbers: dict[int, list[tuple[str, str]]], cursor: str | None) -> bytes:
+        nodes = [
+            {
+                "number": n,
+                "files": {"nodes": [{"path": p, "changeType": c} for p, c in files]},
+            }
+            for n, files in numbers.items()
+        ]
+        info = {"hasNextPage": cursor is not None, "endCursor": cursor}
+        return json.dumps(
+            {
+                "data": {
+                    "repository": {"pullRequests": {"pageInfo": info, "nodes": nodes}}
+                }
+            }
+        ).encode()
+
+    pages = [
+        page(
+            {1: [("docs/adr/0002-a.md", "ADDED"), ("docs/adr/0001-x.md", "MODIFIED")]},
+            "next",
+        ),
+        page({2: [("docs/adr/0003-b.md", "RENAMED"), ("src/adr.py", "ADDED")]}, None),
+    ]
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_, **__: io.BytesIO(pages.pop(0))
+    )
+    assert check_adrs.open_prs_records("o/r", "t") == {
+        1: {"0002-a.md"},
+        2: {"0003-b.md"},
+    }
+
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *_, **__: io.BytesIO(b'{"errors": ["no"]}')
+    )
+    with pytest.raises(RuntimeError, match="refused"):
+        check_adrs.open_prs_records("o/r", "t")

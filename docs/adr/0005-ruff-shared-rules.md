@@ -21,7 +21,7 @@ list of rules, including in the repos that use only the `setup` action (shnipper
    `# noqa` can, so each exemption names its place.
 4. **A rule ignored in the shared list is ignored for everyone**, with its reason beside it.
 5. **One pinned ruff version, here**, so a new release's rules arrive in a PR to this repo.
-6. **`v1` moves only once the repos calling `checks.yml@v1` pass.**
+6. **`v1` moves only once the repos calling `checks.yml@v1` or `ruff.yml@v1` pass.**
 
 Left out: `D`, `DOC`, `CPY` (document only what code can't say), `COM` (conflicts with the formatter), `ARG`
 and `TC` (fire on callbacks, fixtures and annotations that pydantic and FastAPI read at run time), `EM`,
@@ -32,7 +32,7 @@ and `TC` (fire on callbacks, fixtures and annotations that pydantic and FastAPI 
 **Positive:** a rule is added once and holds in every repo.
 
 **Negative / risks:** a local `ruff check` uses only the repo's own rules, so it can pass where CI fails until
-the repo selects the same families. Until every `checks.yml@v1` caller is clean, nothing else here can be
+the repo selects the same families. Until every `v1` caller is clean, nothing else here can be
 released. A `"**"` pattern in `per-file-ignores` still lifts a rule everywhere; review has to catch it.
 
 ## Alternatives considered

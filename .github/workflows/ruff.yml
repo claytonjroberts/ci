@@ -59,5 +59,6 @@ jobs:
             TRY003          # a message at the raise is fine
           )
           IFS=,
-          uvx ruff@0.17.7 check --output-format github \
+          # A caller's `fix = true` would repair this checkout and pass.
+          uvx ruff@0.17.7 check --no-fix --no-fix-only --output-format github \
             --extend-select "${rules[*]}" --ignore "${ignored[*]}"

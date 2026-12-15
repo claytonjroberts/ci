@@ -23,7 +23,7 @@ list of rules, including in the repos that use only the `setup` action (shnipper
 5. **One pinned ruff version, here**, so a new release's rules arrive in a PR to this repo.
 6. **`v1` moves only once the repos calling `checks.yml@v1` or `ruff.yml@v1` pass.**
 
-Left out: `D`, `DOC`, `CPY` (document only what code can't say), `COM` (conflicts with the formatter), `ARG`
+Left out: `D` beyond the layout rules `D205` and `D209`, `DOC`, `CPY` (document only what code can't say), `COM` (conflicts with the formatter), `ARG`
 and `TC` (fire on callbacks, fixtures and annotations that pydantic and FastAPI read at run time), `EM`,
 `FBT`, `T20`, `INP`, `FIX` (style, not defects), `AIR`, `DJ` (nothing uses them).
 

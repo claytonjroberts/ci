@@ -40,7 +40,8 @@ The repo's own ruff config still applies and can add rules, except those `ruff.y
 
 A repo's own `ruff check` doesn't know these rules, so it can pass where CI fails. Select the same families in the
 repo's config to see them locally; that also keeps its own `RUF100` from calling a `noqa` for one of them unused.
-A `required-version` there must allow the ruff that `ruff.yml` pins.
+A `required-version` there must allow the ruff that `ruff.yml` pins, and a repo that formats with single quotes
+must set `flake8-quotes.inline-quotes = "single"` to match.
 
 Showcase shots: the caller's command writes webp or png files into `out-dir`; each lands in `site-dir` by file name.
 

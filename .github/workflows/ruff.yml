@@ -46,6 +46,7 @@ jobs:
             NPY PD          # NumPy, pandas
             ERA T10 TD EXE  # dead code, debuggers, bare TODOs, shebangs
             PGH RUF         # blanket ignores, ruff's own
+            D205 D209       # docstring layout: blank line after the summary, closing quotes on their own line
           )
           ignored=(
             E501            # the formatter owns line length

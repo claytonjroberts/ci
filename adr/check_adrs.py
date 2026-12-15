@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 
 RECORD_NAME = re.compile(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+NOT_RECORDS = {"README.md", "template.md"}
 REFERENCE = re.compile(r"\bADR (\d{4})\b")
 ANY_SPELLING = re.compile(r"(?<![/+=-])\badrs?[ _#:-]*\d+", re.IGNORECASE)
 """Not after a base64 character: a lockfile hash can spell `/adr3`."""
@@ -35,7 +36,9 @@ def records(adr_dir: Path) -> tuple[dict[str, Path], list[str]]:
     """Each number's record, and what's wrong with the folder's file names."""
     found: dict[str, Path] = {}
     wrong: list[str] = []
-    for path in sorted(adr_dir.glob("[0-9][0-9][0-9][0-9]-*")):
+    for path in sorted(adr_dir.glob("*.md")):
+        if path.name in NOT_RECORDS:
+            continue
         if not RECORD_NAME.fullmatch(path.name):
             wrong.append(f"{path.name}: name a record NNNN-kebab-case-title.md")
         elif (number := path.name[:4]) in found:

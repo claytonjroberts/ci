@@ -70,6 +70,8 @@ def test_a_clean_repo_and_one_without_adrs_pass(
             RECORD.format(n="0002", status="Accepted"),
             "cite ADR 0002",
         ),
+        ("docs/adr/7-short.md", "x\n", "7-short.md: name a record"),
+        ("docs/adr/adr-0007.md", "x\n", "adr-0007.md: name a record"),
         ("y.py", "see adr-1\n", "spell `adr-1`"),
         ("y.py", "ADR 0042\n", "ADR 0042 has no record"),
         ("y.py", "docs/adr/0042-gone.md\n", "docs/adr/0042-gone.md does not exist"),

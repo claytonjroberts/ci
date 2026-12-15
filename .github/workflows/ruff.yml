@@ -1,0 +1,62 @@
+name: Ruff
+
+# One shared rule list over the caller's Python, on top of the caller's own ruff config (ADR 0005).
+# checks.yml runs it for its callers; a repo that only uses the setup action calls it directly.
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: JSON runner label or array of labels.
+        type: string
+        default: '"ubuntu-latest"'
+
+permissions:
+  contents: read
+
+jobs:
+  ruff:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: claytonjroberts/ci/setup@v1
+        with:
+          sync: ""
+      - name: ruff check
+        shell: bash
+        run: |
+          rules=(
+            F E W           # pyflakes, pycodestyle
+            I ICN TID       # imports: order, usual aliases, absolute over parent-relative
+            N A             # naming, shadowed builtins
+            ANN PYI FA      # annotations, stubs
+            UP YTT FURB FLY # modern syntax
+            B BLE TRY RSE   # likely bugs, exception handling
+            C4 PERF         # comprehensions, slow loops
+            C90 PL          # complexity, pylint
+            SIM RET PIE     # simplification, returns
+            ISC Q           # strings
+            PTH             # pathlib over os.path
+            DTZ             # timezone-aware datetimes
+            ASYNC FAST      # async, FastAPI
+            S               # security
+            SLF SLOT        # private access, __slots__
+            LOG G INT       # logging, gettext
+            PT              # pytest
+            NPY PD          # NumPy, pandas
+            ERA T10 TD EXE  # dead code, debuggers, bare TODOs, shebangs
+            PGH RUF         # blanket ignores, ruff's own
+          )
+          ignored=(
+            E501            # the formatter owns line length
+            F403            # packages re-export through star imports in __init__
+            ANN401          # Any is the honest type at JSON and subprocess boundaries
+            PT018           # a composite assert reads as one fact
+            RET502 RET503   # `return await f()` is an early exit in a `-> None` coroutine
+            S101            # pytest is built on assert
+            S603 S607       # fire on nearly every subprocess call, safe or not
+            TRY003          # a message at the raise is fine
+          )
+          IFS=,
+          uvx ruff@0.17.7 check --output-format github \
+            --extend-select "${rules[*]}" --ignore "${ignored[*]}"

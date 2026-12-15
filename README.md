@@ -6,7 +6,8 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 | Path | What it is |
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
-| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, actionlint, and ty 1.0 when the repo configures ty |
+| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ruff rules, actionlint, and ty 1.0 when the repo configures ty |
+| [`.github/workflows/ruff.yml`](.github/workflows/ruff.yml) | Reusable workflow: ruff with one shared rule list ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
 ## Use
@@ -25,6 +26,17 @@ jobs:
 
 To turn on the ty check, add `[tool.ty]` to `pyproject.toml` (or a `ty.toml`) once `uvx ty@1.0.0 check`
 passes ([ADR 0003](docs/adr/0003-ty-check-opt-in-by-config.md)).
+
+`checks.yml` also lints with the rules in `ruff.yml`. A repo that doesn't call `checks.yml` adds them as a job:
+
+```yaml
+jobs:
+  ruff:
+    uses: claytonjroberts/ci/.github/workflows/ruff.yml@v1
+```
+
+The repo's own ruff config still applies and can add rules, but its global `ignore` can't lift a shared one.
+Exempt a file with `per-file-ignores`, or a line with `# noqa: CODE`.
 
 Showcase shots: the caller's command writes webp or png files into `out-dir`; each lands in `site-dir` by file name.
 

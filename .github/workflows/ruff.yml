@@ -53,6 +53,7 @@ jobs:
             ANN401          # Any is the honest type at JSON and subprocess boundaries
             PT018           # a composite assert reads as one fact
             RET502 RET503   # `return await f()` is an early exit in a `-> None` coroutine
+            RUF100          # would flag a noqa the repo's own lint needs for a rule ignored here
             S101            # pytest is built on assert
             S603 S607       # fire on nearly every subprocess call, safe or not
             TRY003          # a message at the raise is fine

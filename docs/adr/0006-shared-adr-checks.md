@@ -1,6 +1,6 @@
 # ADR 0006: Hold every repo's ADRs to one shared check
 
-**Status:** Proposed — 2026-12-15
+**Status:** Accepted — 2026-12-15
 **Deciders:** Clayton
 **Related:** `adr/check_adrs.py`, `adr/action.yml`, `.github/workflows/checks.yml`, issue #10,
 [ADR 0001](0001-shared-setup-and-checks.md), [ADR 0005](0005-ruff-shared-rules.md)

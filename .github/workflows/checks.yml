@@ -1,7 +1,7 @@
 name: Checks
 
-# One job per command, each on a fresh checkout with the shared toolchain, plus the shared ruff rules and
-# actionlint over the caller's workflows. A caller job that `needs` this one fails when any command does.
+# One job per command, each on a fresh checkout with the shared toolchain, plus the shared ruff rules, the shared
+# ADR checks and actionlint over the caller's workflows. A caller job that `needs` this one fails when any does.
 on:
   workflow_call:
     inputs:
@@ -17,6 +17,10 @@ on:
         type: number
         default: 15
       actionlint:
+        type: boolean
+        default: true
+      adr:
+        description: "The shared ADR check. Off still needs `pull-requests: read`, which GitHub checks before `if:`."
         type: boolean
         default: true
       python-version:
@@ -78,6 +82,18 @@ jobs:
     uses: ./.github/workflows/ruff.yml
     with:
       runs-on: ${{ inputs.runs-on }}
+
+  adr:
+    if: inputs.adr
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 5
+    # The caller must grant this too: a called workflow gets no more than its caller.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: claytonjroberts/ci/adr@v1
 
   actionlint:
     if: inputs.actionlint

@@ -6,13 +6,18 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 | Path | What it is |
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
-| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ruff rules, actionlint, and ty 1.0 when the repo configures ty |
+| [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
+| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ruff rules and ADR checks, actionlint, and ty 1.0 when the repo configures ty |
 | [`.github/workflows/ruff.yml`](.github/workflows/ruff.yml) | Reusable workflow: ruff with one shared rule list ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
 ## Use
 
 ```yaml
+permissions:
+  contents: read
+  pull-requests: read # the ADR check reads open PRs to tell who holds an ADR number
+
 jobs:
   checks:
     uses: claytonjroberts/ci/.github/workflows/checks.yml@v1
@@ -43,6 +48,10 @@ repo's config to see them locally; that also keeps its own `RUF100` from calling
 A `required-version` there must allow the ruff that `ruff.yml` pins, and a repo that formats with single quotes
 must set `flake8-quotes.inline-quotes = "single"` to match.
 
+`checks.yml`'s `adr` job holds `docs/adr/` to the rules in [`adr/check_adrs.py`](adr/check_adrs.py); a repo without
+that folder passes. These replace a repo's own ADR tests. An Accepted record that no code can cite says why on an
+`**Uncited:**` line. A job outside `checks.yml` runs it with `- uses: claytonjroberts/ci/adr@v1` after checkout.
+
 Showcase shots: the caller's command writes webp or png files into `out-dir`; each lands in `site-dir` by file name.
 
 ```yaml
@@ -70,7 +79,8 @@ A job that needs services, artifacts or secrets stays in the repo and uses the a
 ## Releasing
 
 Callers pin the `v1` tag. After a change merges, and once every repo calling `checks.yml@v1` or `ruff.yml@v1`
-passes the shared ruff rules, move it: `git tag -f v1 origin/main && git push -f origin v1`.
+passes the shared ruff rules and ADR checks and grants `pull-requests: read`, move it:
+`git tag -f v1 origin/main && git push -f origin v1`.
 A breaking input change gets `v2`.
 
 This repo is public and holds no secrets ([ADR 0002](docs/adr/0002-public-repo-without-secrets.md)).

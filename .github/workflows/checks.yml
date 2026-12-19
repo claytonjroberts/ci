@@ -1,8 +1,8 @@
 name: Checks
 
 # One job per command, each on a fresh checkout with the shared toolchain, plus the shared ruff rules, the shared
-# ADR checks, actionlint over the caller's workflows and shellcheck over its scripts. A caller job that `needs`
-# this one fails when any does.
+# ADR checks, actionlint over the caller's workflows, shellcheck over its scripts and Prettier over its web files.
+# A caller job that `needs` this one fails when any does.
 on:
   workflow_call:
     inputs:
@@ -21,6 +21,9 @@ on:
         type: boolean
         default: true
       shellcheck:
+        type: boolean
+        default: true
+      prettier:
         type: boolean
         default: true
       adr:
@@ -122,3 +125,21 @@ jobs:
             'FNR == 1 { if (FILENAME ~ /\.sh$/ || /^#!.*[\/ ](ba|da|k)?sh([ \t]|$)/) print FILENAME; nextfile }')
           if [ ${#scripts[@]} -eq 0 ]; then echo "No shell scripts."; exit 0; fi
           uvx --from shellcheck-py==0.12.0.1 shellcheck "${scripts[@]}"
+
+  # Every tracked css/html/js/ts/vue file, with the repo's own Prettier config and .prettierignore (ADR 0008).
+  prettier:
+    if: inputs.prettier
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t files < <(git ls-files -z \
+            '*.css' '*.html' '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.vue')
+          if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
+          npx --yes prettier@3.9.10 --check "${files[@]}"

@@ -7,7 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
-| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ruff rules and ADR checks, actionlint, and ty 1.0 when the repo configures ty |
+| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ruff rules and ADR checks, actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), and ty 1.0 when the repo configures ty |
 | [`.github/workflows/ruff.yml`](.github/workflows/ruff.yml) | Reusable workflow: ruff with one shared rule list ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 

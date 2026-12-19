@@ -1,7 +1,8 @@
 name: Checks
 
 # One job per command, each on a fresh checkout with the shared toolchain, plus the shared ruff rules, the shared
-# ADR checks and actionlint over the caller's workflows. A caller job that `needs` this one fails when any does.
+# ADR checks, actionlint over the caller's workflows and shellcheck over its scripts. A caller job that `needs`
+# this one fails when any does.
 on:
   workflow_call:
     inputs:
@@ -17,6 +18,9 @@ on:
         type: number
         default: 15
       actionlint:
+        type: boolean
+        default: true
+      shellcheck:
         type: boolean
         default: true
       adr:
@@ -102,3 +106,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2
+
+  # Every tracked shell script, by .sh suffix or sh/bash shebang, with the repo's .shellcheckrc (ADR 0007).
+  shellcheck:
+    if: inputs.shellcheck
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t scripts < <(git ls-files -z | LC_ALL=C xargs -0 awk \
+            'FNR == 1 { if (FILENAME ~ /\.sh$/ || /^#!.*[\/ ](ba|da|k)?sh([ \t]|$)/) print FILENAME; nextfile }')
+          if [ ${#scripts[@]} -eq 0 ]; then echo "No shell scripts."; exit 0; fi
+          uvx --from shellcheck-py==0.12.0.1 shellcheck "${scripts[@]}"

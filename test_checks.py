@@ -37,6 +37,8 @@ class Checks(unittest.TestCase):
                 for key, value in os.environ.items()
                 if not key.startswith("GIT_")
             }
+            # A TMPDIR inside a checkout would otherwise let git find that repo.
+            env["GIT_CEILING_DIRECTORIES"] = str(root.parent)
             env["PATH"] = f"{directory}:{env['PATH']}"
             env["STUB_EXIT"] = str(int(fails == "lint"))
             for name, content in names.items():

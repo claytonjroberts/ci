@@ -40,6 +40,8 @@ class Checks(unittest.TestCase):
             }
             # A TMPDIR inside a checkout would otherwise let git find that repo.
             env["GIT_CEILING_DIRECTORIES"] = str(root.parent)
+            # A developer's global excludesFile could make `git add` refuse a fixture.
+            env["GIT_CONFIG_GLOBAL"] = os.devnull
             env["PATH"] = f"{directory}:{env['PATH']}"
             env["STUB_EXIT"] = str(int(fails == "lint"))
             for name, content in names.items():
@@ -95,6 +97,10 @@ class Checks(unittest.TestCase):
             while fields:
                 count = int(fields[0])
                 call, fields = fields[1 : count + 1], fields[count + 1 :]
+                if call[1:2] == [b"--prefix"]:
+                    # A fresh temp dir per run; it only has to sit outside the repo.
+                    assert not call[2].startswith(os.fsencode(root)), call[2]
+                    call[2] = b"EMPTY"
                 assert call[: len(self.prefix[job])] == self.prefix[job]
                 assert len(b" ".join(call)) < CMD_EXE_LIMIT
                 passed += call[len(self.prefix[job]) :]
@@ -111,7 +117,8 @@ class Checks(unittest.TestCase):
         ],
         "prettier": [
             b"--yes",
-            b"--workspaces=false",
+            b"--prefix",
+            b"EMPTY",
             b"prettier@3.9.10",
             b"--check",
             b"--ignore-path",

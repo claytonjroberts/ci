@@ -164,7 +164,9 @@ jobs:
         run: |
           set -euo pipefail
           paths=$(mktemp)
-          trap 'rm -f "$paths"' EXIT
+          # npm reads no caller .npmrc or package.json from an empty prefix, so no workspace setting reaches npx.
+          npm_root=$(mktemp -d)
+          trap 'rm -rf "$paths" "$npm_root"' EXIT
           git ls-files -s -z -- \
             '*.css' '*.html' '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.vue' > "$paths"
           files=()
@@ -174,4 +176,4 @@ jobs:
           done < "$paths"
           if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
           # xargs batches stay under cmd.exe's 8191-character limit, which npx runs through on Windows; Prettier 3 would also apply .gitignore and skip node_modules.
-          printf '%s\0' "${files[@]}" | xargs -0 -s 7000 npx --yes --workspaces=false prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules
+          printf '%s\0' "${files[@]}" | xargs -0 -s 7000 npx --yes --prefix "$npm_root" prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules

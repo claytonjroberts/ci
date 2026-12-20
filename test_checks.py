@@ -26,31 +26,38 @@ class Checks(unittest.TestCase):
         script = textwrap.dedent(block.split("\n\n  #")[0])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name, content in names.items():
-                (root / name).write_text(content)
-            if not fail:
-                subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-                if names:
-                    subprocess.run(["git", "add", "--", *names], cwd=root, check=True)
-                for link in links:
-                    blob = subprocess.check_output(
-                        ["git", "hash-object", "-w", "--", link], cwd=root, text=True
-                    ).strip()
-                    subprocess.run(
-                        ["git", "update-index", "--cacheinfo", f"120000,{blob},{link}"],
-                        cwd=root,
-                        check=True,
-                    )
-            for tool in ("uvx", "npx"):
-                stub = root / tool
-                stub.write_text('#!/bin/bash\nprintf "%s\\0" "$@" > args\n')
-                stub.chmod(0o755)
+            # Run from a git hook, an inherited GIT_INDEX_FILE would point fixtures at the caller's index.
             env = {
                 key: value
                 for key, value in os.environ.items()
                 if not key.startswith("GIT_")
             }
             env["PATH"] = f"{directory}:{env['PATH']}"
+            for name, content in names.items():
+                (root / name).write_text(content)
+            if not fail:
+                subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
+                if names:
+                    subprocess.run(
+                        ["git", "add", "--", *names], cwd=root, env=env, check=True
+                    )
+                for link in links:
+                    blob = subprocess.check_output(
+                        ["git", "hash-object", "-w", "--", link],
+                        cwd=root,
+                        env=env,
+                        text=True,
+                    ).strip()
+                    subprocess.run(
+                        ["git", "update-index", "--cacheinfo", f"120000,{blob},{link}"],
+                        cwd=root,
+                        env=env,
+                        check=True,
+                    )
+            for tool in ("uvx", "npx"):
+                stub = root / tool
+                stub.write_text('#!/bin/bash\nprintf "%s\\0" "$@" > args\n')
+                stub.chmod(0o755)
             result = subprocess.run(
                 ["/bin/bash", "-eo", "pipefail", "-c", script],
                 cwd=root,
@@ -63,12 +70,15 @@ class Checks(unittest.TestCase):
                 return
             assert result.returncode == 0, result.stderr
             args = root / "args"
-            if names:
-                assert args.read_bytes().split(b"\0")[:-1] == self.prefix[job] + [
-                    os.fsencode("./" + name)
-                    for name in sorted(names)
-                    if name not in links + skipped
-                ]
+            expected = [
+                os.fsencode("./" + name)
+                for name in sorted(names)
+                if name not in links + skipped
+            ]
+            if expected:
+                assert (
+                    args.read_bytes().split(b"\0")[:-1] == self.prefix[job] + expected
+                )
             else:
                 assert not args.exists()
 
@@ -80,6 +90,7 @@ class Checks(unittest.TestCase):
             b"--check",
             b"--ignore-path",
             b".prettierignore",
+            b"--with-node-modules",
         ],
     }
 
@@ -88,6 +99,18 @@ class Checks(unittest.TestCase):
             for fail in (False, True):
                 with self.subTest(job=job, fail=fail):
                     self.run_job(job, {}, fail=fail)
+            with self.subTest(job=job, unrelated=True):
+                self.run_job(job, {"README.md": "text"}, skipped=("README.md",))
+
+    def test_ignores_callers_git_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as outer:
+            index = Path(outer) / "index"
+            os.environ["GIT_INDEX_FILE"] = str(index)
+            try:
+                self.run_job("shellcheck", {"a.sh": ""})
+            finally:
+                del os.environ["GIT_INDEX_FILE"]
+            assert not index.exists()
 
     def test_shell_paths(self) -> None:
         self.run_job(

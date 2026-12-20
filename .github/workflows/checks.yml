@@ -167,5 +167,5 @@ jobs:
             if [[ $entry == 100* ]]; then files+=("./${entry#*$'\t'}"); fi
           done < "$paths"
           if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
-          # xargs splits the list to fit the command-line limit; Prettier 3 would also apply .gitignore.
-          printf '%s\0' "${files[@]}" | xargs -0 npx --yes prettier@3.9.10 --check --ignore-path .prettierignore
+          # xargs splits the list to fit the command-line limit; Prettier 3 would also apply .gitignore and skip node_modules.
+          printf '%s\0' "${files[@]}" | xargs -0 npx --yes prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules

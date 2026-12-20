@@ -121,24 +121,25 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          uv run --no-project --python 3.13 python - <<'PYTHON'
+          # xargs splits the list to fit the platform's command-line limit.
+          uv run --no-project --python 3.13 python - <<'PYTHON' | xargs -0 -r uvx --from shellcheck-py==0.12.0.1 shellcheck
           import os
-          import re
           import subprocess
+          import sys
 
-          tracked = subprocess.check_output(["git", "ls-files", "-z"])
-          scripts = []
-          for name in tracked.split(b"\0"):
-              if not name or os.path.islink(name) or os.path.isdir(name):
+          for entry in subprocess.check_output(["git", "ls-files", "-s", "-z"]).split(b"\0"):
+              mode, _, path = entry.partition(b"\t")
+              # The index mode, not the checkout: a symlink (120000) can check out as a plain file.
+              if not mode.startswith(b"100"):
                   continue
-              with open(name, "rb") as source:
+              with open(path, "rb") as source:
                   first = source.readline(512)
-              if name.endswith(b".sh") or re.match(rb"^#!.*[/ \t](ba|da|k)?sh(?:\s|$)", first):
-                  scripts.append("./" + os.fsdecode(name))
-          if scripts:
-              subprocess.run(["uvx", "--from", "shellcheck-py==0.12.0.1", "shellcheck", *scripts], check=True)
-          else:
-              print("No shell scripts.")
+              words = first[2:].split() if first.startswith(b"#!") else []
+              if words and os.path.basename(words[0]) == b"env":
+                  words = [word.removeprefix(b"-S") for word in words[1:]]
+                  words = [word for word in words if word and not word.startswith(b"-") and b"=" not in word]
+              if path.endswith(b".sh") or (words and os.path.basename(words[0]) in {b"sh", b"bash", b"dash", b"ksh"}):
+                  sys.stdout.buffer.write(b"./" + path + b"\0")
           PYTHON
 
   # Every tracked css/html/js/ts/vue file, with the repo's own Prettier config and .prettierignore (ADR 0008).
@@ -151,16 +152,20 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
+          # A caller's package.json without a lockfile would fail the automatic npm cache.
+          package-manager-cache: false
       - shell: bash
         run: |
           set -euo pipefail
           paths=$(mktemp)
           trap 'rm -f "$paths"' EXIT
-          git ls-files -z \
+          git ls-files -s -z -- \
             '*.css' '*.html' '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.vue' > "$paths"
           files=()
-          while IFS= read -r -d '' path; do
-            if [[ -f "$path" && ! -L "$path" ]]; then files+=("./$path"); fi
+          while IFS= read -r -d '' entry; do
+            # The index mode, not the checkout: a symlink (120000) can check out as a plain file.
+            if [[ $entry == 100* ]]; then files+=("./${entry#*$'\t'}"); fi
           done < "$paths"
           if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
-          npx --yes prettier@3.9.10 --check "${files[@]}"
+          # xargs splits the list to fit the command-line limit; Prettier 3 would also apply .gitignore.
+          printf '%s\0' "${files[@]}" | xargs -0 npx --yes prettier@3.9.10 --check --ignore-path .prettierignore

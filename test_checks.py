@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import ClassVar
 
 WORKFLOW = Path(".github/workflows/checks.yml").read_text()
+# npx on Windows runs through cmd.exe, which caps a command line at this many characters.
+CMD_EXE_LIMIT = 8191
 
 
 class Checks(unittest.TestCase):
@@ -56,7 +58,7 @@ class Checks(unittest.TestCase):
                     )
             for tool in ("uvx", "npx"):
                 stub = root / tool
-                stub.write_text('#!/bin/bash\nprintf "%s\\0" "$@" > args\n')
+                stub.write_text('#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\n')
                 stub.chmod(0o755)
             result = subprocess.run(
                 ["/bin/bash", "-eo", "pipefail", "-c", script],
@@ -75,12 +77,18 @@ class Checks(unittest.TestCase):
                 for name in sorted(names)
                 if name not in links + skipped
             ]
-            if expected:
-                assert (
-                    args.read_bytes().split(b"\0")[:-1] == self.prefix[job] + expected
-                )
-            else:
+            if not expected:
                 assert not args.exists()
+                return
+            fields = args.read_bytes().split(b"\0")[:-1]
+            passed = []
+            while fields:
+                count = int(fields[0])
+                call, fields = fields[1 : count + 1], fields[count + 1 :]
+                assert call[: len(self.prefix[job])] == self.prefix[job]
+                assert len(b" ".join(call)) < CMD_EXE_LIMIT
+                passed += call[len(self.prefix[job]) :]
+            assert passed == expected
 
     prefix: ClassVar[dict[str, list[bytes]]] = {
         "shellcheck": [b"--from", b"shellcheck-py==0.12.0.1", b"shellcheck"],
@@ -142,6 +150,11 @@ class Checks(unittest.TestCase):
         self.run_job(
             "prettier", {"--ignore-path=x.js": "", "!skip.ts": "", "two\nlines.vue": ""}
         )
+
+    def test_batches_fit_windows_command_line(self) -> None:
+        for job, suffix in (("shellcheck", ".sh"), ("prettier", ".js")):
+            with self.subTest(job=job):
+                self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
 
 
 if __name__ == "__main__":

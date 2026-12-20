@@ -12,7 +12,7 @@ WORKFLOW = Path(".github/workflows/checks.yml").read_text()
 
 
 class Checks(unittest.TestCase):
-    def run_job(self, job, names, *, fail=False):
+    def run_job(self, job: str, names: dict[str, str], *, fail: bool = False) -> None:
         block = WORKFLOW.split(f"\n  {job}:\n")[1].split("        run: |\n")[1]
         script = textwrap.dedent(block.split("\n\n  #")[0])
         with tempfile.TemporaryDirectory() as directory:
@@ -41,39 +41,37 @@ class Checks(unittest.TestCase):
                 check=False,
             )
             if fail:
-                self.assertNotEqual(result.returncode, 0)
+                assert result.returncode != 0
                 return
-            self.assertEqual(result.returncode, 0, result.stderr)
+            assert result.returncode == 0, result.stderr
             args = root / "args"
             if names:
-                self.assertEqual(
-                    args.read_bytes().split(b"\0")[:-1],
-                    self.prefix[job]
-                    + [os.fsencode("./" + name) for name in sorted(names)],
-                )
+                assert args.read_bytes().split(b"\0")[:-1] == self.prefix[job] + [
+                    os.fsencode("./" + name) for name in sorted(names)
+                ]
             else:
-                self.assertFalse(args.exists())
+                assert not args.exists()
 
-    prefix: ClassVar = {
+    prefix: ClassVar[dict[str, list[bytes]]] = {
         "shellcheck": [b"--from", b"shellcheck-py==0.12.0.1", b"shellcheck"],
         "prettier": [b"--yes", b"prettier@3.9.10", b"--check"],
     }
 
-    def test_empty_and_failed_discovery(self):
+    def test_empty_and_failed_discovery(self) -> None:
         for job in self.prefix:
             for fail in (False, True):
                 with self.subTest(job=job, fail=fail):
                     self.run_job(job, {}, fail=fail)
 
-    def test_shell_paths(self):
+    def test_shell_paths(self) -> None:
         self.run_job(
             "shellcheck", {"-x.sh": "", "a=b.sh": "# hi", "two\nlines.sh": "true"}
         )
 
-    def test_tab_shebang(self):
+    def test_tab_shebang(self) -> None:
         self.run_job("shellcheck", {"hook": "#!/usr/bin/env\tbash\t-e\n"})
 
-    def test_web_paths(self):
+    def test_web_paths(self) -> None:
         self.run_job(
             "prettier", {"--ignore-path=x.js": "", "!skip.ts": "", "two\nlines.vue": ""}
         )

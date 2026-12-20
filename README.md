@@ -83,7 +83,8 @@ A job that needs services, artifacts or secrets stays in the repo and uses the a
 ## Releasing
 
 Callers pin the `v1` tag. After a change merges, and once every repo calling `checks.yml@v1` or `ruff.yml@v1`
-passes the shared ruff rules and ADR checks and grants `pull-requests: read`, move it:
+passes the shared ruff rules, move it only after every caller of `checks.yml@v1` also passes the ADR,
+ShellCheck and Prettier checks and grants `pull-requests: read`:
 `git tag -f v1 origin/main && git push -f origin v1`.
 A breaking input change gets `v2`.
 

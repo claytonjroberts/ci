@@ -121,10 +121,25 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          mapfile -t scripts < <(git ls-files -z | LC_ALL=C xargs -0 awk \
-            'FNR == 1 { if (FILENAME ~ /\.sh$/ || /^#!.*[\/ ](ba|da|k)?sh([ \t]|$)/) print FILENAME; nextfile }')
-          if [ ${#scripts[@]} -eq 0 ]; then echo "No shell scripts."; exit 0; fi
-          uvx --from shellcheck-py==0.12.0.1 shellcheck "${scripts[@]}"
+          uv run --no-project --python 3.13 python - <<'PYTHON'
+          import os
+          import re
+          import subprocess
+
+          tracked = subprocess.check_output(["git", "ls-files", "-z"])
+          scripts = []
+          for name in tracked.split(b"\0"):
+              if not name or os.path.islink(name) or os.path.isdir(name):
+                  continue
+              with open(name, "rb") as source:
+                  first = source.readline(512)
+              if name.endswith(b".sh") or re.match(rb"^#!.*[/ \t](ba|da|k)?sh(?:\s|$)", first):
+                  scripts.append("./" + os.fsdecode(name))
+          if scripts:
+              subprocess.run(["uvx", "--from", "shellcheck-py==0.12.0.1", "shellcheck", *scripts], check=True)
+          else:
+              print("No shell scripts.")
+          PYTHON
 
   # Every tracked css/html/js/ts/vue file, with the repo's own Prettier config and .prettierignore (ADR 0008).
   prettier:
@@ -139,7 +154,13 @@ jobs:
       - shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' -t files < <(git ls-files -z \
-            '*.css' '*.html' '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.vue')
+          paths=$(mktemp)
+          trap 'rm -f "$paths"' EXIT
+          git ls-files -z \
+            '*.css' '*.html' '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.vue' > "$paths"
+          files=()
+          while IFS= read -r -d '' path; do
+            if [[ -f "$path" && ! -L "$path" ]]; then files+=("./$path"); fi
+          done < "$paths"
           if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
           npx --yes prettier@3.9.10 --check "${files[@]}"

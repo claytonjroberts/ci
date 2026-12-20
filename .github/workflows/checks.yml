@@ -122,7 +122,7 @@ jobs:
         run: |
           set -euo pipefail
           # xargs batches stay well under Windows' command-line limits.
-          uv run --no-project --python 3.13 python - <<'PYTHON' | xargs -0 -r -s 7000 uvx --from shellcheck-py==0.12.0.1 shellcheck
+          uv run --no-project --python 3.13 python -I - <<'PYTHON' | xargs -0 -r -s 7000 uvx --from shellcheck-py==0.12.0.1 shellcheck
           import os
           import subprocess
           import sys
@@ -168,4 +168,4 @@ jobs:
           done < "$paths"
           if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
           # xargs batches stay under cmd.exe's 8191-character limit, which npx runs through on Windows; Prettier 3 would also apply .gitignore and skip node_modules.
-          printf '%s\0' "${files[@]}" | xargs -0 -s 7000 npx --yes prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules
+          printf '%s\0' "${files[@]}" | xargs -0 -s 7000 npx --yes --workspaces=false prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules

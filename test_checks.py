@@ -6,7 +6,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 WORKFLOW = Path(".github/workflows/checks.yml").read_text()
 # npx on Windows runs through cmd.exe, which caps a command line at this many characters.
@@ -19,11 +19,14 @@ class Checks(unittest.TestCase):
         job: str,
         names: dict[str, str],
         *,
-        fail: bool = False,
+        fails: Literal["discovery", "lint"] | None = None,
         links: tuple[str, ...] = (),
         skipped: tuple[str, ...] = (),
     ) -> None:
-        """Run the job's script; `links` are indexed as symlinks checked out as plain files."""
+        """Run the job's script, with `fails` breaking discovery or the linter.
+
+        `links` are indexed as symlinks checked out as plain files.
+        """
         block = WORKFLOW.split(f"\n  {job}:\n")[1].split("        run: |\n")[1]
         script = textwrap.dedent(block.split("\n\n  #")[0])
         with tempfile.TemporaryDirectory() as directory:
@@ -35,9 +38,10 @@ class Checks(unittest.TestCase):
                 if not key.startswith("GIT_")
             }
             env["PATH"] = f"{directory}:{env['PATH']}"
+            env["STUB_EXIT"] = str(int(fails == "lint"))
             for name, content in names.items():
                 (root / name).write_text(content)
-            if not fail:
+            if fails != "discovery":
                 subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
                 if names:
                     subprocess.run(
@@ -58,7 +62,9 @@ class Checks(unittest.TestCase):
                     )
             for tool in ("uvx", "npx"):
                 stub = root / tool
-                stub.write_text('#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\n')
+                stub.write_text(
+                    '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
+                )
                 stub.chmod(0o755)
             result = subprocess.run(
                 ["/bin/bash", "-eo", "pipefail", "-c", script],
@@ -67,7 +73,7 @@ class Checks(unittest.TestCase):
                 capture_output=True,
                 check=False,
             )
-            if fail:
+            if fails:
                 assert result.returncode != 0
                 return
             assert result.returncode == 0, result.stderr
@@ -94,6 +100,7 @@ class Checks(unittest.TestCase):
         "shellcheck": [b"--from", b"shellcheck-py==0.12.0.1", b"shellcheck"],
         "prettier": [
             b"--yes",
+            b"--workspaces=false",
             b"prettier@3.9.10",
             b"--check",
             b"--ignore-path",
@@ -104,11 +111,21 @@ class Checks(unittest.TestCase):
 
     def test_empty_and_failed_discovery(self) -> None:
         for job in self.prefix:
-            for fail in (False, True):
-                with self.subTest(job=job, fail=fail):
-                    self.run_job(job, {}, fail=fail)
+            for fails in (None, "discovery"):
+                with self.subTest(job=job, fails=fails):
+                    self.run_job(job, {}, fails=fails)
             with self.subTest(job=job, unrelated=True):
                 self.run_job(job, {"README.md": "text"}, skipped=("README.md",))
+
+    def test_failed_lint_fails_the_job(self) -> None:
+        for job, name in (("shellcheck", "a.sh"), ("prettier", "a.js")):
+            with self.subTest(job=job):
+                self.run_job(job, {name: ""}, fails="lint")
+
+    def test_callers_modules_shadow_nothing(self) -> None:
+        self.run_job(
+            "shellcheck", {"subprocess.py": "", "a.sh": ""}, skipped=("subprocess.py",)
+        )
 
     def test_ignores_callers_git_environment(self) -> None:
         with tempfile.TemporaryDirectory() as outer:

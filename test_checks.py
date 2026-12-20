@@ -7,6 +7,7 @@ import textwrap
 import unittest
 from pathlib import Path
 from typing import ClassVar, Literal
+from unittest import mock
 
 WORKFLOW = Path(".github/workflows/checks.yml").read_text()
 # npx on Windows runs through cmd.exe, which caps a command line at this many characters.
@@ -100,7 +101,14 @@ class Checks(unittest.TestCase):
             assert passed == expected
 
     prefix: ClassVar[dict[str, list[bytes]]] = {
-        "shellcheck": [b"--from", b"shellcheck-py==0.12.0.1", b"shellcheck"],
+        "shellcheck": [
+            b"--from",
+            b"shellcheck-py==0.12.0.1",
+            b"env",
+            b"HOME=/nonexistent",
+            b"XDG_CONFIG_HOME=/nonexistent",
+            b"shellcheck",
+        ],
         "prettier": [
             b"--yes",
             b"--workspaces=false",
@@ -133,12 +141,19 @@ class Checks(unittest.TestCase):
     def test_ignores_callers_git_environment(self) -> None:
         with tempfile.TemporaryDirectory() as outer:
             index = Path(outer) / "index"
-            os.environ["GIT_INDEX_FILE"] = str(index)
-            try:
+            with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(index)}):
                 self.run_job("shellcheck", {"a.sh": ""})
-            finally:
-                del os.environ["GIT_INDEX_FILE"]
             assert not index.exists()
+
+    def test_git_index_file_restored(self) -> None:
+        with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": "keep"}):
+            self.test_ignores_callers_git_environment()
+            assert os.environ["GIT_INDEX_FILE"] == "keep"
+
+    def test_checkout_keeps_lf(self) -> None:
+        lf = "env: &lf\n      GIT_CONFIG_COUNT: 1\n      GIT_CONFIG_KEY_0: core.autocrlf\n      GIT_CONFIG_VALUE_0: false\n"
+        for job, env in (("shellcheck", lf), ("prettier", "env: *lf\n")):
+            assert env in WORKFLOW.split(f"\n  {job}:\n")[1].split("\n\n  #")[0], job
 
     def test_shell_paths(self) -> None:
         self.run_job(

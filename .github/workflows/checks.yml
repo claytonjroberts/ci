@@ -115,14 +115,19 @@ jobs:
     if: inputs.shellcheck
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 5
+    # Windows runners default to autocrlf, and CRLF checkouts fail ShellCheck and Prettier on clean LF files.
+    env: &lf
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - shell: bash
         run: |
           set -euo pipefail
-          # xargs batches stay well under Windows' command-line limits.
-          uv run --no-project --python 3.13 python -I - <<'PYTHON' | xargs -0 -r -s 7000 uvx --from shellcheck-py==0.12.0.1 shellcheck
+          # xargs batches stay well under Windows' command-line limits; no HOME keeps a runner's ~/.shellcheckrc out.
+          uv run --no-project --python 3.13 python -I - <<'PYTHON' | xargs -0 -r -s 7000 uvx --from shellcheck-py==0.12.0.1 env HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent shellcheck
           import os
           import subprocess
           import sys
@@ -147,6 +152,7 @@ jobs:
     if: inputs.prettier
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 5
+    env: *lf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

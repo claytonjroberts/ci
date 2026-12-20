@@ -40,6 +40,7 @@ class Checks(unittest.TestCase):
             env["PATH"] = f"{directory}:{env['PATH']}"
             env["STUB_EXIT"] = str(int(fails == "lint"))
             for name, content in names.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(content)
             if fails != "discovery":
                 subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
@@ -167,6 +168,12 @@ class Checks(unittest.TestCase):
         self.run_job(
             "prettier", {"--ignore-path=x.js": "", "!skip.ts": "", "two\nlines.vue": ""}
         )
+
+    def test_nested_files(self) -> None:
+        self.run_job(
+            "shellcheck", {"hooks/pre-commit": "#!/bin/sh\n", "lib/deep/a.sh": ""}
+        )
+        self.run_job("prettier", {"web/src/a.ts": "", "web/index.html": ""})
 
     def test_batches_fit_windows_command_line(self) -> None:
         for job, suffix in (("shellcheck", ".sh"), ("prettier", ".js")):

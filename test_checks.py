@@ -1,0 +1,209 @@
+"""Exercise the actual workflow scripts with local stand-ins for the linters."""
+
+import os
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+from typing import ClassVar, Literal
+from unittest import mock
+
+WORKFLOW = Path(".github/workflows/checks.yml").read_text()
+# npx on Windows runs through cmd.exe, which caps a command line at this many characters.
+CMD_EXE_LIMIT = 8191
+
+
+class Checks(unittest.TestCase):
+    def run_job(
+        self,
+        job: str,
+        names: dict[str, str],
+        *,
+        fails: Literal["discovery", "lint"] | None = None,
+        links: tuple[str, ...] = (),
+        skipped: tuple[str, ...] = (),
+    ) -> None:
+        """Run the job's script, with `fails` breaking discovery or the linter.
+
+        `links` are indexed as symlinks checked out as plain files.
+        """
+        block = WORKFLOW.split(f"\n  {job}:\n")[1].split("        run: |\n")[1]
+        script = textwrap.dedent(block.split("\n\n  #")[0])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Run from a git hook, an inherited GIT_INDEX_FILE would point fixtures at the caller's index.
+            env = {
+                key: value
+                for key, value in os.environ.items()
+                if not key.startswith("GIT_")
+            }
+            # A TMPDIR inside a checkout would otherwise let git find that repo.
+            env["GIT_CEILING_DIRECTORIES"] = str(root.parent)
+            # A developer's global excludesFile could make `git add` refuse a fixture.
+            env["GIT_CONFIG_GLOBAL"] = os.devnull
+            env["PATH"] = f"{directory}:{env['PATH']}"
+            env["STUB_EXIT"] = str(int(fails == "lint"))
+            for name, content in names.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(content)
+            if fails != "discovery":
+                subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
+                if names:
+                    subprocess.run(
+                        ["git", "add", "--", *names], cwd=root, env=env, check=True
+                    )
+                for link in links:
+                    blob = subprocess.check_output(
+                        ["git", "hash-object", "-w", "--", link],
+                        cwd=root,
+                        env=env,
+                        text=True,
+                    ).strip()
+                    subprocess.run(
+                        ["git", "update-index", "--cacheinfo", f"120000,{blob},{link}"],
+                        cwd=root,
+                        env=env,
+                        check=True,
+                    )
+            for tool in ("uvx", "npx"):
+                stub = root / tool
+                stub.write_text(
+                    '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
+                )
+                stub.chmod(0o755)
+            result = subprocess.run(
+                ["/bin/bash", "-eo", "pipefail", "-c", script],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                check=False,
+            )
+            if fails:
+                assert result.returncode != 0
+                return
+            assert result.returncode == 0, result.stderr
+            args = root / "args"
+            expected = [
+                os.fsencode("./" + name)
+                for name in sorted(names)
+                if name not in links + skipped
+            ]
+            if not expected:
+                assert not args.exists()
+                return
+            fields = args.read_bytes().split(b"\0")[:-1]
+            passed = []
+            while fields:
+                count = int(fields[0])
+                call, fields = fields[1 : count + 1], fields[count + 1 :]
+                if call[1:2] == [b"--prefix"]:
+                    # A fresh temp dir per run; it only has to sit outside the repo.
+                    assert not call[2].startswith(os.fsencode(root)), call[2]
+                    call[2] = b"EMPTY"
+                assert call[: len(self.prefix[job])] == self.prefix[job]
+                assert len(b" ".join(call)) < CMD_EXE_LIMIT
+                passed += call[len(self.prefix[job]) :]
+            assert passed == expected
+
+    prefix: ClassVar[dict[str, list[bytes]]] = {
+        "shellcheck": [
+            b"--from",
+            b"shellcheck-py==0.12.0.1",
+            b"env",
+            b"HOME=/nonexistent",
+            b"XDG_CONFIG_HOME=/nonexistent",
+            b"shellcheck",
+        ],
+        "prettier": [
+            b"--yes",
+            b"--prefix",
+            b"EMPTY",
+            b"prettier@3.9.10",
+            b"--check",
+            b"--ignore-path",
+            b".prettierignore",
+            b"--with-node-modules",
+        ],
+    }
+
+    def test_empty_and_failed_discovery(self) -> None:
+        for job in self.prefix:
+            for fails in (None, "discovery"):
+                with self.subTest(job=job, fails=fails):
+                    self.run_job(job, {}, fails=fails)
+            with self.subTest(job=job, unrelated=True):
+                self.run_job(job, {"README.md": "text"}, skipped=("README.md",))
+
+    def test_failed_lint_fails_the_job(self) -> None:
+        for job, name in (("shellcheck", "a.sh"), ("prettier", "a.js")):
+            with self.subTest(job=job):
+                self.run_job(job, {name: ""}, fails="lint")
+
+    def test_callers_modules_shadow_nothing(self) -> None:
+        self.run_job(
+            "shellcheck", {"subprocess.py": "", "a.sh": ""}, skipped=("subprocess.py",)
+        )
+
+    def test_ignores_callers_git_environment(self) -> None:
+        with tempfile.TemporaryDirectory() as outer:
+            index = Path(outer) / "index"
+            with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(index)}):
+                self.run_job("shellcheck", {"a.sh": ""})
+            assert not index.exists()
+
+    def test_git_index_file_restored(self) -> None:
+        with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": "keep"}):
+            self.test_ignores_callers_git_environment()
+            assert os.environ["GIT_INDEX_FILE"] == "keep"
+
+    def test_checkout_keeps_lf(self) -> None:
+        lf = "env: &lf\n      GIT_CONFIG_COUNT: 1\n      GIT_CONFIG_KEY_0: core.autocrlf\n      GIT_CONFIG_VALUE_0: false\n"
+        for job, env in (("shellcheck", lf), ("prettier", "env: *lf\n")):
+            assert env in WORKFLOW.split(f"\n  {job}:\n")[1].split("\n\n  #")[0], job
+
+    def test_shell_paths(self) -> None:
+        self.run_job(
+            "shellcheck", {"-x.sh": "", "a=b.sh": "# hi", "two\nlines.sh": "true"}
+        )
+
+    def test_tab_shebang(self) -> None:
+        self.run_job("shellcheck", {"hook": "#!/usr/bin/env\tbash\t-e\n"})
+
+    def test_shebang_interpreter(self) -> None:
+        self.run_job(
+            "shellcheck",
+            {
+                "glued": "#!/usr/bin/env -Sbash\n",
+                "plain": "#!/bin/sh -e\n",
+                "py": "#!/usr/bin/env -S python3 -X pycache_prefix=/tmp/bash\n",
+            },
+            skipped=("py",),
+        )
+
+    def test_symlinks_checked_out_as_files(self) -> None:
+        for job, name in (("shellcheck", "link.sh"), ("prettier", "link.js")):
+            with self.subTest(job=job):
+                self.run_job(
+                    job, {name: "target", "real" + name[4:]: ""}, links=(name,)
+                )
+
+    def test_web_paths(self) -> None:
+        self.run_job(
+            "prettier", {"--ignore-path=x.js": "", "!skip.ts": "", "two\nlines.vue": ""}
+        )
+
+    def test_nested_files(self) -> None:
+        self.run_job(
+            "shellcheck", {"hooks/pre-commit": "#!/bin/sh\n", "lib/deep/a.sh": ""}
+        )
+        self.run_job("prettier", {"web/src/a.ts": "", "web/index.html": ""})
+
+    def test_batches_fit_windows_command_line(self) -> None:
+        for job, suffix in (("shellcheck", ".sh"), ("prettier", ".js")):
+            with self.subTest(job=job):
+                self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
+
+
+if __name__ == "__main__":
+    unittest.main()

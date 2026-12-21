@@ -23,6 +23,8 @@ jobs:
       - uses: ./setup
         with:
           sync: ""
+      - if: runner.os != 'Windows'
+        run: uv run --no-project --python 3.13 python test_checks.py
       - run: just --version && uv --version
 
   # This commit's ADR checker, on throwaway repos and on this repo. The released one is adr@v1.

@@ -1,7 +1,8 @@
 name: Checks
 
 # One job per command, each on a fresh checkout with the shared toolchain, plus the shared ruff rules, the shared
-# ADR checks and actionlint over the caller's workflows. A caller job that `needs` this one fails when any does.
+# ADR checks, actionlint over the caller's workflows, shellcheck over its scripts and Prettier over its web files.
+# A caller job that `needs` this one fails when any does.
 on:
   workflow_call:
     inputs:
@@ -17,6 +18,12 @@ on:
         type: number
         default: 15
       actionlint:
+        type: boolean
+        default: true
+      shellcheck:
+        type: boolean
+        default: true
+      prettier:
         type: boolean
         default: true
       adr:
@@ -102,3 +109,71 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2
+
+  # Every tracked shell script, by .sh suffix or sh/bash shebang, with the repo's .shellcheckrc (ADR 0007).
+  shellcheck:
+    if: inputs.shellcheck
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 5
+    # Windows runners default to autocrlf, and CRLF checkouts fail ShellCheck and Prettier on clean LF files.
+    env: &lf
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - shell: bash
+        run: |
+          set -euo pipefail
+          # xargs batches stay well under Windows' command-line limits; no HOME keeps a runner's ~/.shellcheckrc out.
+          uv run --no-project --python 3.13 python -I - <<'PYTHON' | xargs -0 -r -s 7000 uvx --from shellcheck-py==0.12.0.1 env HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent shellcheck
+          import os
+          import subprocess
+          import sys
+
+          for entry in subprocess.check_output(["git", "ls-files", "-s", "-z"]).split(b"\0"):
+              mode, _, path = entry.partition(b"\t")
+              # The index mode, not the checkout: a symlink (120000) can check out as a plain file.
+              if not mode.startswith(b"100"):
+                  continue
+              with open(path, "rb") as source:
+                  first = source.readline(512)
+              words = first[2:].split() if first.startswith(b"#!") else []
+              if words and os.path.basename(words[0]) == b"env":
+                  words = [word.removeprefix(b"-S") for word in words[1:]]
+                  words = [word for word in words if word and not word.startswith(b"-") and b"=" not in word]
+              if path.endswith(b".sh") or (words and os.path.basename(words[0]) in {b"sh", b"bash", b"dash", b"ksh"}):
+                  sys.stdout.buffer.write(b"./" + path + b"\0")
+          PYTHON
+
+  # Every tracked css/html/js/ts/vue file, with the repo's own Prettier config and .prettierignore (ADR 0008).
+  prettier:
+    if: inputs.prettier
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 5
+    env: *lf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          # A caller's package.json without a lockfile would fail the automatic npm cache.
+          package-manager-cache: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          paths=$(mktemp)
+          # npm reads no caller .npmrc or package.json from an empty prefix, so no workspace setting reaches npx.
+          npm_root=$(mktemp -d)
+          trap 'rm -rf "$paths" "$npm_root"' EXIT
+          git ls-files -s -z -- \
+            '*.css' '*.html' '*.js' '*.mjs' '*.cjs' '*.jsx' '*.ts' '*.mts' '*.cts' '*.tsx' '*.vue' > "$paths"
+          files=()
+          while IFS= read -r -d '' entry; do
+            # The index mode, not the checkout: a symlink (120000) can check out as a plain file.
+            if [[ $entry == 100* ]]; then files+=("./${entry#*$'\t'}"); fi
+          done < "$paths"
+          if [ ${#files[@]} -eq 0 ]; then echo "No web files."; exit 0; fi
+          # xargs batches stay under cmd.exe's 8191-character limit, which npx runs through on Windows; Prettier 3 would also apply .gitignore and skip node_modules.
+          printf '%s\0' "${files[@]}" | xargs -0 -s 7000 npx --yes --prefix "$npm_root" prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules

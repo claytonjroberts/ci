@@ -1,6 +1,7 @@
 """Exercise the actual workflow scripts with local stand-ins for the linters."""
 
 import os
+import re
 import subprocess
 import tempfile
 import textwrap
@@ -12,6 +13,13 @@ from unittest import mock
 WORKFLOW = Path(".github/workflows/checks.yml").read_text()
 # npx on Windows runs through cmd.exe, which caps a command line at this many characters.
 CMD_EXE_LIMIT = 8191
+LINT_JOB = WORKFLOW.split("\n  lint:\n")[1]
+
+
+def step_script(step_id: str) -> str:
+    """The `run: |` script of the lint job's step with this id, up to the first line indented less than it."""
+    block = LINT_JOB.split(f"\n        id: {step_id}\n")[1].split("        run: |\n")[1]
+    return textwrap.dedent(re.split(r"\n(?! {10}|\n)", block)[0])
 
 
 class Checks(unittest.TestCase):
@@ -24,12 +32,10 @@ class Checks(unittest.TestCase):
         links: tuple[str, ...] = (),
         skipped: tuple[str, ...] = (),
     ) -> None:
-        """Run the job's script, with `fails` breaking discovery or the linter.
+        """Run the check's step scripts, with `fails` breaking discovery or the linter.
 
         `links` are indexed as symlinks checked out as plain files.
         """
-        block = WORKFLOW.split(f"\n  {job}:\n")[1].split("        run: |\n")[1]
-        script = textwrap.dedent(block.split("\n\n  #")[0])
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             # Run from a git hook, an inherited GIT_INDEX_FILE would point fixtures at the caller's index.
@@ -72,13 +78,16 @@ class Checks(unittest.TestCase):
                     '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
                 )
                 stub.chmod(0o755)
-            result = subprocess.run(
-                ["/bin/bash", "-eo", "pipefail", "-c", script],
-                cwd=root,
-                env=env,
-                capture_output=True,
-                check=False,
-            )
+            output = root / "output"
+            output.touch()
+            env["GITHUB_OUTPUT"] = str(output)
+            env["RUNNER_TEMP"] = directory
+            first, *rest = self.steps[job]
+            result = self.run_step(first, root, env)
+            # The workflow runs the later steps only when the first found something.
+            if not result.returncode and "any=true" in output.read_text():
+                for step in rest:
+                    result = self.run_step(step, root, env)
             if fails:
                 assert result.returncode != 0
                 return
@@ -105,6 +114,23 @@ class Checks(unittest.TestCase):
                 assert len(b" ".join(call)) < CMD_EXE_LIMIT
                 passed += call[len(self.prefix[job]) :]
             assert passed == expected
+
+    @staticmethod
+    def run_step(
+        step: str, root: Path, env: dict[str, str]
+    ) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            ["/bin/bash", "-eo", "pipefail", "-c", step_script(step)],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            check=False,
+        )
+
+    steps: ClassVar[dict[str, tuple[str, ...]]] = {
+        "shellcheck": ("shellcheck",),
+        "prettier": ("web-files", "prettier"),
+    }
 
     prefix: ClassVar[dict[str, list[bytes]]] = {
         "shellcheck": [
@@ -158,9 +184,8 @@ class Checks(unittest.TestCase):
             assert os.environ["GIT_INDEX_FILE"] == "keep"
 
     def test_checkout_keeps_lf(self) -> None:
-        lf = "env: &lf\n      GIT_CONFIG_COUNT: 1\n      GIT_CONFIG_KEY_0: core.autocrlf\n      GIT_CONFIG_VALUE_0: false\n"
-        for job, env in (("shellcheck", lf), ("prettier", "env: *lf\n")):
-            assert env in WORKFLOW.split(f"\n  {job}:\n")[1].split("\n\n  #")[0], job
+        lf = "env:\n      GIT_CONFIG_COUNT: 1\n      GIT_CONFIG_KEY_0: core.autocrlf\n      GIT_CONFIG_VALUE_0: false\n"
+        assert lf in LINT_JOB.split("    steps:\n")[0]
 
     def test_shell_paths(self) -> None:
         self.run_job(

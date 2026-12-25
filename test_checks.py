@@ -82,12 +82,7 @@ class Checks(unittest.TestCase):
             output.touch()
             env["GITHUB_OUTPUT"] = str(output)
             env["RUNNER_TEMP"] = directory
-            first, *rest = self.steps[job]
-            result = self.run_step(first, root, env)
-            # The workflow runs the later steps only when the first found something.
-            if not result.returncode and "any=true" in output.read_text():
-                for step in rest:
-                    result = self.run_step(step, root, env)
+            result = self.run_steps(job, root, env)
             if fails:
                 assert result.returncode != 0
                 return
@@ -115,17 +110,23 @@ class Checks(unittest.TestCase):
                 passed += call[len(self.prefix[job]) :]
             assert passed == expected
 
-    @staticmethod
-    def run_step(
-        step: str, root: Path, env: dict[str, str]
+    def run_steps(
+        self, job: str, root: Path, env: dict[str, str]
     ) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(
-            ["/bin/bash", "-eo", "pipefail", "-c", step_script(step)],
-            cwd=root,
-            env=env,
-            capture_output=True,
-            check=False,
-        )
+        """Run the check's steps in order, the later ones only when the first output `any=true`, as the workflow does."""
+        for n, step in enumerate(self.steps[job]):
+            result = subprocess.run(
+                ["/bin/bash", "-eo", "pipefail", "-c", step_script(step)],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                check=False,
+            )
+            if result.returncode or (
+                n == 0 and "any=true" not in Path(env["GITHUB_OUTPUT"]).read_text()
+            ):
+                break
+        return result
 
     steps: ClassVar[dict[str, tuple[str, ...]]] = {
         "shellcheck": ("shellcheck",),

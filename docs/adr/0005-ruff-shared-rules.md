@@ -2,7 +2,7 @@
 
 **Status:** Proposed — 2026-12-15
 **Deciders:** Clayton
-**Related:** `.github/workflows/ruff.yml`, issue #8, [ADR 0001](0001-shared-setup-and-checks.md),
+**Related:** `.github/workflows/checks.yml`, issue #8, [ADR 0001](0001-shared-setup-and-checks.md),
 [ADR 0003](0003-ty-check-opt-in-by-config.md)
 
 ## Context
@@ -13,15 +13,15 @@ list of rules, including in the repos that use only the `setup` action (shnipper
 
 ## Decision
 
-1. **`ruff.yml` is a reusable workflow holding the rule list.** `checks.yml` runs it for every caller; a repo
-   that uses only `setup` adds it as one job.
+1. **`checks.yml`'s lint job holds the rule list** ([ADR 0009](0009-one-lint-job.md)). A repo
+   that uses only `setup` calls `checks.yml` with `commands: '[]'`.
 2. **No opt-in by config**, unlike ty: every repo already configures ruff, so that would signal nothing.
 3. **The rules go on the command line, on top of the repo's own config.** Line length, target version, isort
    and extra rules stay the repo's. Its global `ignore` can't lift a shared rule; `per-file-ignores` and
    `# noqa` can, so each exemption names its place.
 4. **A rule ignored in the shared list is ignored for everyone**, with its reason beside it.
 5. **One pinned ruff version, here**, so a new release's rules arrive in a PR to this repo.
-6. **`v1` moves only once the repos calling `checks.yml@v1` or `ruff.yml@v1` pass.**
+6. **`v1` moves only once the repos calling `checks.yml@v1` pass.**
 
 Left out: `D` beyond the layout rules `D205` and `D209`, `DOC`, `CPY` (document only what code can't say), `COM` (conflicts with the formatter), `ARG`
 and `TC` (fire on callbacks, fixtures and annotations that pydantic and FastAPI read at run time), `EM`,
@@ -39,6 +39,6 @@ released. A `"**"` pattern in `per-file-ignores` still lifts a rule everywhere; 
 
 - **A shared `ruff.toml` each repo extends** — rejected: `extend` takes a local path, so each repo would
   carry a copy that drifts, and could ignore any rule in it.
-- **A job inside `checks.yml` only** — rejected: shnipper and mechometer don't call it.
+- **A separate `ruff.yml` reusable workflow** — rejected ([ADR 0009](0009-one-lint-job.md)): it cost every caller a job of its own.
 - **`select = ["ALL"]`** — rejected: it turns on rules that contradict each other and the formatter, and
   every ruff bump would add unreviewed ones.

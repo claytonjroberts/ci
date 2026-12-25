@@ -21,26 +21,29 @@ name the check that failed.
 
 ## Decision
 
-1. **One `lint` job runs every shared check as its own named step**: ruff, the ADR check, actionlint,
-   shellcheck, Prettier and ty. Each step runs whatever failed before it (`!cancelled()`), so one run reports
-   every failing check, and the caller sees which step failed.
-2. **Each tool is set up only for a step that needs it.** The job installs uv for everything; Node only when
+1. **One `lint` job runs every shared check as its own named step**: ruff, actionlint, shellcheck, Prettier
+   and ty. Each step runs whatever failed before it (`!cancelled()`), so one run reports every failing check,
+   and the caller sees which step failed.
+2. **The ADR check keeps its own job until `v1` carries `adr/`.** GitHub resolves every step's action when the
+   job starts, a step its `if:` would skip included, and `claytonjroberts/ci/adr@v1` doesn't exist yet, so as a
+   step it would fail every caller's lint job. Once `v1` moves past this change, it folds in as a step.
+3. **Each tool is set up only for a step that needs it.** The job installs uv for everything; Node only when
    the repo has a web file; the full `setup` action, just and the project's dependencies, only when the repo
    configures ty.
-3. **The caller's commands keep one job each.** They are the repo's own checks and tests, of any length, and a
+4. **The caller's commands keep one job each.** They are the repo's own checks and tests, of any length, and a
    repo that wants fewer jobs passes fewer commands; summoner already folds its lint commands into one.
-4. **`ruff.yml` goes; ruff's rule list lives in the lint job.** It never reached `v1`, and nothing called it.
+5. **`ruff.yml` goes; ruff's rule list lives in the lint job.** It never reached `v1`, and nothing called it.
    A repo that uses only `setup` gets the shared checks by calling `checks.yml` with `commands: '[]'`, which
-   runs the lint job alone.
+   skips the command jobs.
 
-| Jobs per run | `v1` today | before this | after |
-|--------------|-----------:|------------:|------:|
-| N commands | N + 2 | N + 6 | N + 1 |
+| Jobs per run | `v1` today | before this | after | once the ADR check folds in |
+|--------------|-----------:|------------:|------:|----------------------------:|
+| N commands | N + 2 | N + 6 | N + 2 | N + 1 |
 
 ## Consequences
 
-**Positive:** every caller's run boots five fewer VMs than `main` had, one fewer than `v1` has, and moving `v1`
-no longer adds jobs. The checks that need nothing set up skip the just download and the Node install.
+**Positive:** every caller's run boots four fewer VMs than `main` had, and moving `v1` no longer adds jobs; once
+the ADR check folds in, one fewer than `v1` has today. The checks that need nothing set up skip the just download and the Node install.
 
 **Negative / risks:** the shared checks run one after another, so the lint job takes as long as all of them
 together rather than the slowest; each takes seconds, against a VM boot. A check stops being reported on its own

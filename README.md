@@ -7,7 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
-| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, plus one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)) and ADR checks, actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), and ty 1.0 when the repo configures ty |
+| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ADR checks, and one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)), actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), and ty 1.0 when the repo configures ty |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
 ## Use
@@ -35,7 +35,7 @@ The lint job's `shellcheck` and `prettier` steps run `shellcheck-py==0.12.0.1` a
 script and css/html/js/ts/vue file. A repo that runs either in its own recipe pins the same version, and keeps its
 Prettier config and `.prettierignore` at the root, where a run from there finds them.
 
-A repo that runs its checks itself, using only `setup`, still gets the lint job by calling `checks.yml` with no commands:
+A repo that runs its checks itself, using only `setup`, still gets the shared checks by calling `checks.yml` with no commands:
 
 ```yaml
 jobs:
@@ -53,7 +53,7 @@ repo's config to see them locally; that also keeps its own `RUF100` from calling
 A `required-version` there must allow the ruff that `checks.yml` pins, and a repo that formats with single quotes
 must set `flake8-quotes.inline-quotes = "single"` to match.
 
-`checks.yml`'s `ADRs` step holds `docs/adr/` to the rules in [`adr/check_adrs.py`](adr/check_adrs.py); a repo without
+`checks.yml`'s `adr` job holds `docs/adr/` to the rules in [`adr/check_adrs.py`](adr/check_adrs.py); a repo without
 that folder passes. These replace a repo's own ADR tests. An Accepted record that no code can cite says why on an
 `**Uncited:**` line. A job outside `checks.yml` runs it with `- uses: claytonjroberts/ci/adr@v1` after checkout.
 

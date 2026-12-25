@@ -1,7 +1,7 @@
 name: Checks
 
-# One job per command, each on a fresh checkout with the shared toolchain, plus one `lint` job running every shared
-# check as its own step (ADR 0009): ruff, ty, the ADR checks, actionlint, shellcheck and Prettier.
+# One job per command, each on a fresh checkout with the shared toolchain, the shared ADR checks, and one `lint` job
+# running every other shared check as its own step (ADR 0009): ruff, ty, actionlint, shellcheck and Prettier.
 # A caller job that `needs` this one fails when any does.
 on:
   workflow_call:
@@ -66,15 +66,25 @@ jobs:
           pnpm-dir: ${{ inputs.pnpm-dir }}
       - run: ${{ matrix.command }}
 
-  # Every shared check, one step each so a failure names its check, each run whatever failed before it (ADR 0009).
-  # Each tool is set up only when its step has something to check.
-  lint:
+  # Its own job, not a lint step: GitHub resolves a step's action at job start, even a step its `if:` skips, so a
+  # step would break every run until `v1` carries adr/ (ADR 0009).
+  adr:
+    if: inputs.adr
     runs-on: ${{ fromJSON(inputs.runs-on) }}
-    timeout-minutes: 10
-    # The caller must grant this too: a called workflow gets no more than its caller. The ADR check reads open PRs.
+    timeout-minutes: 5
+    # The caller must grant this too: a called workflow gets no more than its caller.
     permissions:
       contents: read
       pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: claytonjroberts/ci/adr@v1
+
+  # Every other shared check, one step each so a failure names its check, each run whatever failed before it
+  # (ADR 0009). Each tool is set up only when its step has something to check.
+  lint:
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    timeout-minutes: 10
     # Windows runners default to autocrlf, and CRLF checkouts fail ShellCheck and Prettier on clean LF files.
     env:
       GIT_CONFIG_COUNT: 1
@@ -128,10 +138,6 @@ jobs:
           # A caller's `fix = true` would repair this checkout and pass.
           uvx ruff@0.17.7 check --no-fix --no-fix-only --output-format github \
             --extend-select "${rules[*]}" --ignore "${ignored[*]}"
-
-      - name: ADRs
-        if: ${{ !cancelled() && inputs.adr }}
-        uses: claytonjroberts/ci/adr@v1
 
       - name: actionlint
         if: ${{ !cancelled() && inputs.actionlint }}

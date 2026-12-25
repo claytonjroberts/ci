@@ -40,6 +40,9 @@ A repo that runs its checks itself, using only `setup`, still gets the shared ch
 ```yaml
 jobs:
   lint:
+    permissions:
+      contents: read
+      pull-requests: read # for the ADR check, as above
     uses: claytonjroberts/ci/.github/workflows/checks.yml@v1
     with:
       commands: "[]"

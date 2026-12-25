@@ -23,7 +23,9 @@ name the check that failed.
 
 1. **One `lint` job runs every shared check as its own named step**: ruff, actionlint, shellcheck, Prettier
    and ty. Each step runs whatever failed before it (`!cancelled()`), so one run reports every failing check,
-   and the caller sees which step failed.
+   and the caller sees which step failed. The `ty` job of ADR 0003 and the ruff, shellcheck and Prettier jobs of
+   ADRs 0005, 0007 and 0008 become these steps; what each checks is unchanged. The job takes the caller's
+   `timeout-minutes`, as the ty job did, since a slow project sync now runs inside it.
 2. **The ADR check keeps its own job until `v1` carries `adr/`.** GitHub resolves every step's action when the
    job starts, a step its `if:` would skip included, and `claytonjroberts/ci/adr@v1` doesn't exist yet, so as a
    step it would fail every caller's lint job. Once `v1` moves past this change, it folds in as a step.

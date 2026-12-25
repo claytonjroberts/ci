@@ -183,6 +183,12 @@ class Checks(unittest.TestCase):
             self.test_ignores_callers_git_environment()
             assert os.environ["GIT_INDEX_FILE"] == "keep"
 
+    def test_lint_steps_run_after_a_failure(self) -> None:
+        _, checkout, *steps = LINT_JOB.split("\n      - ")
+        assert "actions/checkout@" in checkout
+        for step in steps:
+            assert "if: ${{ !cancelled()" in step, step
+
     def test_checkout_keeps_lf(self) -> None:
         lf = "env:\n      GIT_CONFIG_COUNT: 1\n      GIT_CONFIG_KEY_0: core.autocrlf\n      GIT_CONFIG_VALUE_0: false\n"
         assert lf in LINT_JOB.split("    steps:\n")[0]

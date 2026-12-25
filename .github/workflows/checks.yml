@@ -48,7 +48,7 @@ permissions:
 
 jobs:
   run:
-    if: inputs.commands != '[]'
+    if: toJSON(fromJSON(inputs.commands)) != '[]'
     name: ${{ matrix.command }}
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
@@ -84,7 +84,7 @@ jobs:
   # (ADR 0009). Each tool is set up only when its step has something to check.
   lint:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
-    timeout-minutes: 10
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     # Windows runners default to autocrlf, and CRLF checkouts fail ShellCheck and Prettier on clean LF files.
     env:
       GIT_CONFIG_COUNT: 1
@@ -215,11 +215,13 @@ jobs:
           if [ -f ty.toml ] || grep -qs '^\[tool\.ty[].]' pyproject.toml; then
             echo "yes=true" >> "$GITHUB_OUTPUT"
           fi
-      - if: ${{ !cancelled() && steps.ty-configured.outputs.yes }}
+      - name: ty setup
+        id: ty-setup
+        if: ${{ !cancelled() && steps.ty-configured.outputs.yes }}
         uses: claytonjroberts/ci/setup@v1
         with:
           python-version: ${{ inputs.python-version }}
           sync: ${{ inputs.sync }}
       - name: ty
-        if: ${{ !cancelled() && steps.ty-configured.outputs.yes }}
+        if: ${{ !cancelled() && steps.ty-setup.outcome == 'success' }}
         run: uvx ty@1.0.0 check

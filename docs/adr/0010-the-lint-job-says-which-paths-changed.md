@@ -21,8 +21,8 @@ own, and a hosted runner bills minutes in a private repo. Every caller already r
    `changed` output.** The `lint` job's first step diffs the PR's merge commit against its base (checkout at depth
    2) and writes `changed=true` when any path matches.
 2. **On any event but a pull request, `changed` is `true`**, so a push to the default branch runs everything.
-3. **A failed diff fails the step** rather than reading as "nothing matched", so a broken checkout can't skip a
-   suite.
+3. **A failed diff or a bad pattern fails the step** rather than reading as "nothing matched", and a move lists
+   both its paths, so neither a broken checkout nor a typo nor a file moved out of the tree can skip a suite.
 4. **With no `changed-files`, the step skips** and `changed` is empty; callers that don't ask are unaffected.
 
 A caller gates its job on it:

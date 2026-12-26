@@ -293,7 +293,7 @@ class Checks(unittest.TestCase):
             self.changed("pull_request", ("web/a.ts", "README.md")) == "changed=true\n"
         )
         assert self.changed("pull_request", ("justfile",)) == "changed=true\n"
-        assert self.changed("pull_request", ("docs/web/a.md", "justfile.bak")) == ""
+        assert self.changed("pull_request", ("docs/web/a.md", "justfile.bak")) == "changed=false\n"
         assert self.changed("push", ("README.md",)) == "changed=true\n"
 
     def test_changed_files_fails_without_a_base(self) -> None:

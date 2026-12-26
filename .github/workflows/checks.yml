@@ -48,7 +48,7 @@ on:
         default: ""
     outputs:
       changed:
-        description: '"true" when a changed path matched `changed-files`, or on any event but a pull request.'
+        description: '"true" when a changed path matched `changed-files` or on any event but a pull request, else "false"; empty when `changed-files` is.'
         value: ${{ jobs.lint.outputs.changed }}
 
 permissions:
@@ -127,7 +127,7 @@ jobs:
           grep -qE -- "$PATTERN" <<< "$paths" || status=$?
           case $status in
             0) echo "changed=true" >> "$GITHUB_OUTPUT" ;;
-            1) ;;
+            1) echo "changed=false" >> "$GITHUB_OUTPUT" ;;
             *) exit "$status" ;;
           esac
       - if: ${{ !cancelled() }}

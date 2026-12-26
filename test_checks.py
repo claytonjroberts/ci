@@ -310,6 +310,7 @@ class Checks(unittest.TestCase):
 
     def test_changed_files_sees_non_ascii_paths(self) -> None:
         assert self.changed("pull_request", ("web/café.ts",)) == "changed=true\n"
+        assert self.changed("pull_request", ('web/a"b.ts',)) == "changed=true\n"
 
     def test_changed_files_fails_on_a_bad_pattern(self) -> None:
         assert self.changed("pull_request", ("web/a.ts",), pattern="(") == "failed "

@@ -120,8 +120,8 @@ jobs:
             exit 0
           fi
           # Its own line, so a failed diff fails the step instead of reading as "nothing matched". A move lists both
-          # paths, and a non-ASCII path stays unquoted, so the pattern sees every path the PR touched.
-          paths=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+          # paths, and -z never quotes a path, so the pattern sees every path the PR touched.
+          paths=$(git diff --name-only --no-renames -z HEAD^1 HEAD | tr '\0' '\n')
           # grep exits 1 for no match; 2, a bad pattern, fails the step rather than skipping the caller's job.
           status=0
           grep -qE -- "$PATTERN" <<< "$paths" || status=$?

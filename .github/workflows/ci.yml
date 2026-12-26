@@ -47,5 +47,7 @@ jobs:
     with:
       commands: '["just --version"]'
       sync: ""
+      # Exercises the changed-files diff on this repo's own PRs (ADR 0010).
+      changed-files: "^setup/"
       # The adr job above runs this commit's checker; the released one is adr@v1.
       adr: false

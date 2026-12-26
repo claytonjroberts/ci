@@ -7,7 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
-| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ADR checks, and one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)), actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), and ty 1.0 when the repo configures ty |
+| [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ADR checks, and one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)), actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), and ty 1.0 when the repo configures ty; its `changed` output says whether a PR touched `changed-files` ([ADR 0010](docs/adr/0010-the-lint-job-says-which-paths-changed.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
 ## Use

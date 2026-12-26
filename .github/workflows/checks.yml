@@ -42,6 +42,14 @@ on:
       pnpm-dir:
         type: string
         default: .
+      changed-files:
+        description: An ERE over a PR's changed paths; the `changed` output says whether any matched (ADR 0010).
+        type: string
+        default: ""
+    outputs:
+      changed:
+        description: '"true" when a changed path matched `changed-files`, or on any event but a pull request.'
+        value: ${{ jobs.lint.outputs.changed }}
 
 permissions:
   contents: read
@@ -90,8 +98,30 @@ jobs:
       GIT_CONFIG_COUNT: 1
       GIT_CONFIG_KEY_0: core.autocrlf
       GIT_CONFIG_VALUE_0: false
+    outputs:
+      changed: ${{ steps.changed.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A PR's merge commit and its base, to diff.
+          fetch-depth: 2
+      # On the lint job, so a caller's job that runs only for some paths takes no slot of its own to decide (ADR 0010).
+      - name: Changed files
+        id: changed
+        if: ${{ !cancelled() && inputs.changed-files != '' }}
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PATTERN: ${{ inputs.changed-files }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Its own line, so a failed diff fails the step instead of reading as "nothing matched".
+          paths=$(git diff --name-only HEAD^1 HEAD)
+          if grep -qE -- "$PATTERN" <<< "$paths"; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - if: ${{ !cancelled() }}
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
 

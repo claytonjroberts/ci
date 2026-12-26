@@ -39,11 +39,7 @@ class Checks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             # Run from a git hook, an inherited GIT_INDEX_FILE would point fixtures at the caller's index.
-            env = {
-                key: value
-                for key, value in os.environ.items()
-                if not key.startswith("GIT_")
-            }
+            env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
             # A TMPDIR inside a checkout would otherwise let git find that repo.
             env["GIT_CEILING_DIRECTORIES"] = str(root.parent)
             # A developer's global excludesFile could make `git add` refuse a fixture.
@@ -56,9 +52,7 @@ class Checks(unittest.TestCase):
             if fails != "discovery":
                 subprocess.run(["git", "init", "-q"], cwd=root, env=env, check=True)
                 if names:
-                    subprocess.run(
-                        ["git", "add", "--", *names], cwd=root, env=env, check=True
-                    )
+                    subprocess.run(["git", "add", "--", *names], cwd=root, env=env, check=True)
                 for link in links:
                     blob = subprocess.check_output(
                         ["git", "hash-object", "-w", "--", link],
@@ -74,9 +68,7 @@ class Checks(unittest.TestCase):
                     )
             for tool in ("uvx", "npx"):
                 stub = root / tool
-                stub.write_text(
-                    '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
-                )
+                stub.write_text('#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n')
                 stub.chmod(0o755)
             output = root / "output"
             output.touch()
@@ -88,11 +80,7 @@ class Checks(unittest.TestCase):
                 return
             assert result.returncode == 0, result.stderr
             args = root / "args"
-            expected = [
-                os.fsencode("./" + name)
-                for name in sorted(names)
-                if name not in links + skipped
-            ]
+            expected = [os.fsencode("./" + name) for name in sorted(names) if name not in links + skipped]
             if not expected:
                 assert not args.exists()
                 return
@@ -110,9 +98,7 @@ class Checks(unittest.TestCase):
                 passed += call[len(self.prefix[job]) :]
             assert passed == expected
 
-    def run_steps(
-        self, job: str, root: Path, env: dict[str, str]
-    ) -> subprocess.CompletedProcess[bytes]:
+    def run_steps(self, job: str, root: Path, env: dict[str, str]) -> subprocess.CompletedProcess[bytes]:
         """Run the check's steps in order, the later ones only when the first output `any=true`, as the workflow does."""
         for n, step in enumerate(self.steps[job]):
             result = subprocess.run(
@@ -122,9 +108,7 @@ class Checks(unittest.TestCase):
                 capture_output=True,
                 check=False,
             )
-            if result.returncode or (
-                n == 0 and "any=true" not in Path(env["GITHUB_OUTPUT"]).read_text()
-            ):
+            if result.returncode or (n == 0 and "any=true" not in Path(env["GITHUB_OUTPUT"]).read_text()):
                 break
         return result
 
@@ -168,9 +152,7 @@ class Checks(unittest.TestCase):
                 self.run_job(job, {name: ""}, fails="lint")
 
     def test_callers_modules_shadow_nothing(self) -> None:
-        self.run_job(
-            "shellcheck", {"subprocess.py": "", "a.sh": ""}, skipped=("subprocess.py",)
-        )
+        self.run_job("shellcheck", {"subprocess.py": "", "a.sh": ""}, skipped=("subprocess.py",))
 
     def test_ignores_callers_git_environment(self) -> None:
         with tempfile.TemporaryDirectory() as outer:
@@ -195,9 +177,7 @@ class Checks(unittest.TestCase):
         assert lf in LINT_JOB.split("    steps:\n")[0]
 
     def test_shell_paths(self) -> None:
-        self.run_job(
-            "shellcheck", {"-x.sh": "", "a=b.sh": "# hi", "two\nlines.sh": "true"}
-        )
+        self.run_job("shellcheck", {"-x.sh": "", "a=b.sh": "# hi", "two\nlines.sh": "true"})
 
     def test_tab_shebang(self) -> None:
         self.run_job("shellcheck", {"hook": "#!/usr/bin/env\tbash\t-e\n"})
@@ -216,20 +196,58 @@ class Checks(unittest.TestCase):
     def test_symlinks_checked_out_as_files(self) -> None:
         for job, name in (("shellcheck", "link.sh"), ("prettier", "link.js")):
             with self.subTest(job=job):
-                self.run_job(
-                    job, {name: "target", "real" + name[4:]: ""}, links=(name,)
-                )
+                self.run_job(job, {name: "target", "real" + name[4:]: ""}, links=(name,))
 
     def test_web_paths(self) -> None:
-        self.run_job(
-            "prettier", {"--ignore-path=x.js": "", "!skip.ts": "", "two\nlines.vue": ""}
-        )
+        self.run_job("prettier", {"--ignore-path=x.js": "", "!skip.ts": "", "two\nlines.vue": ""})
 
     def test_nested_files(self) -> None:
-        self.run_job(
-            "shellcheck", {"hooks/pre-commit": "#!/bin/sh\n", "lib/deep/a.sh": ""}
-        )
+        self.run_job("shellcheck", {"hooks/pre-commit": "#!/bin/sh\n", "lib/deep/a.sh": ""})
         self.run_job("prettier", {"web/src/a.ts": "", "web/index.html": ""})
+
+    def changed(self, event: str, paths: tuple[str, ...], *, base: bool = True) -> str:
+        """The `changed` step's output for a head commit adding `paths`, with or without its base fetched."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env |= {
+                "GIT_CEILING_DIRECTORIES": str(root.parent),
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_AUTHOR_NAME": "t",
+                "GIT_AUTHOR_EMAIL": "t@t",
+                "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t",
+                "GITHUB_OUTPUT": str(root / "output"),
+                "EVENT": event,
+                "PATTERN": "^(web/|justfile$)",
+            }
+            git = ["git", "-C", str(root / "repo")]
+            subprocess.run(["git", "init", "-q", str(root / "repo")], env=env, check=True)
+            if base:
+                subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "base"], env=env, check=True)
+            for path in paths:
+                (root / "repo" / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / "repo" / path).write_text("")
+            subprocess.run([*git, "add", "-A"], env=env, check=True)
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "head"], env=env, check=True)
+            result = subprocess.run(
+                ["/bin/bash", "-c", step_script("changed")],
+                cwd=root / "repo",
+                env=env,
+                capture_output=True,
+                check=False,
+            )
+            output = (root / "output").read_text() if (root / "output").exists() else ""
+            return f"failed {output}" if result.returncode else output
+
+    def test_changed_files(self) -> None:
+        assert self.changed("pull_request", ("web/a.ts", "README.md")) == "changed=true\n"
+        assert self.changed("pull_request", ("justfile",)) == "changed=true\n"
+        assert self.changed("pull_request", ("docs/web/a.md", "justfile.bak")) == ""
+        assert self.changed("push", ("README.md",)) == "changed=true\n"
+
+    def test_changed_files_fails_without_a_base(self) -> None:
+        assert self.changed("pull_request", ("web/a.ts",), base=False) == "failed "
 
     def test_batches_fit_windows_command_line(self) -> None:
         for job, suffix in (("shellcheck", ".sh"), ("prettier", ".js")):

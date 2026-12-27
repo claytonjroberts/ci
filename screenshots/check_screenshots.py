@@ -8,9 +8,13 @@ import sys
 from pathlib import Path
 
 HIDDEN = re.compile(
-    r"<!--.*?(?:-->|\Z)|^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)", re.DOTALL | re.MULTILINE
+    r"<!--.*?(?:-->|\Z)"
+    r"|^[ \t]{0,3}(`{3,}(?!`)(?![^`\n]*`)|~{3,}).*?(?:^[ \t]*\1[ \t]*$|\Z)"
+    r"|^[ \t]{4,}(`{3,}|~{3,}).*?^[ \t]*\2[ \t]*$"
+    r"|(?<!`)(`+)(?!`).*?(?<!`)\3(?!`)",
+    re.DOTALL | re.MULTILINE,
 )
-"""Comments and fenced code, closed or running to the end, render nothing; a list item's fence is indented deeper."""
+"""Ignore comments and code. Require a closing fence at list depth to avoid swallowing later prose."""
 IMAGE = re.compile(
     r"!\[[^\]]*\]\(\s*[^\s)]"
     r"""|<img\b[^>]*\bsrc\s*=\s*["']?[^\s"'>]"""

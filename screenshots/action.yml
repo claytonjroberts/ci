@@ -1,5 +1,5 @@
 name: Screenshots
-description: Fails a pull request whose diff touches UI files but whose body has no image and no `no-screenshots:` reason (ADR 0011).
+description: Use in a dedicated job because checkout resets the workspace. Fails a pull request whose diff touches UI files but whose body has no image and no `no-screenshots:` reason (ADR 0011).
 
 inputs:
   ui-files:

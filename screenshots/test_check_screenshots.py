@@ -14,6 +14,8 @@ UI = r"\.(vue|tsx|jsx|css|scss)$|Views?/.+\.swift$"
 @pytest.mark.parametrize(
     "body",
     [
+        "```example```\n\n![after](a.png)",
+        "    ```\n\n![after](a.png)",
         "Before/after:\n\n![after](https://example.com/a.png)",
         '<img width="400" alt="after" src="https://example.com/a.png">',
         "https://github.com/user-attachments/assets/0b1c2d3e-aaaa-bbbb-cccc-123456789abc",
@@ -30,6 +32,7 @@ def test_a_ui_change_passes_with_an_image_or_a_reason(body: str) -> None:
     "body",
     [
         "",
+        "Example: `![after](a.png)`",
         "Restyles the header.",
         "<!-- ![after](https://example.com/a.png) -->",
         "```md\n![after](https://example.com/a.png)\n```",

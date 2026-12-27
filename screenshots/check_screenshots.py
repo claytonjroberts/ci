@@ -8,12 +8,12 @@ import sys
 from pathlib import Path
 
 HIDDEN = re.compile(
-    r"<!--.*?-->|^ {0,3}(```|~~~).*?^ {0,3}\1", re.DOTALL | re.MULTILINE
+    r"<!--.*?(?:-->|\Z)|^[ \t]*(```|~~~).*?(?:^[ \t]*\1|\Z)", re.DOTALL | re.MULTILINE
 )
-"""Comments and fenced code don't render, so an image there shows nobody anything."""
+"""Comments and fenced code, closed or running to the end, render nothing; a list item's fence is indented deeper."""
 IMAGE = re.compile(
-    r"!\[[^\]]*\]\(\s*\S"
-    r"|<img\b[^>]*\bsrc\s*="
+    r"!\[[^\]]*\]\(\s*[^\s)]"
+    r"""|<img\b[^>]*\bsrc\s*=\s*["']?[^\s"'>]"""
     r"|https://github\.com/user-attachments/assets/\S"
     r"|https?://\S+\?raw=true",
     re.IGNORECASE,

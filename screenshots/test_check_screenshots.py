@@ -37,6 +37,12 @@ def test_a_ui_change_passes_with_an_image_or_a_reason(body: str) -> None:
         "no-screenshots:   \n",
         "See [the docs](https://example.com/guide).",
         "Mentions no-screenshots: mid-line, which is not the escape line.",
+        "![]()",
+        "![after]( )",
+        '<img src="">',
+        "<img src=''>",
+        "Template:\n\n<!-- unclosed\n\n![after](https://example.com/a.png)",
+        "- Shots:\n\n      ```\n      ![after](https://example.com/a.png)\n      ```",
     ],
 )
 def test_a_ui_change_fails_without_an_image_or_a_reason(body: str) -> None:
@@ -84,7 +90,7 @@ def test_the_script_reads_the_event_and_the_merge_diff(tmp_path: Path) -> None:
     (tmp_path / "App.vue").write_text("<template/>\n")
     git("add", ".")
     git("commit", "-qm", "ui")
-    event = tmp_path.parent / "event.json"
+    event = tmp_path / ".git" / "event.json"
     script = Path(__file__).with_name("check_screenshots.py")
 
     def run(

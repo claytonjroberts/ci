@@ -1,0 +1,18 @@
+name: Screenshots
+description: Fails a pull request whose diff touches UI files but whose body has no image or `no-screenshots:` line (ADR 0011).
+
+inputs:
+  ui-files:
+    description: A Python regex over changed paths naming the repo's UI files; empty takes check_screenshots.py's default.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+    # Reads the PR's files from GitHub, so the job needs `pull-requests: read` and no checkout.
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        UI_FILES: ${{ inputs.ui-files }}
+      run: uv run --no-project --python 3.13 "$GITHUB_ACTION_PATH/check_screenshots.py"

@@ -27,7 +27,7 @@ jobs:
         run: uv run --no-project --python 3.13 python test_checks.py
       - run: just --version && uv --version
 
-  # This commit's ADR checker, on throwaway repos and on this repo. The released one is adr@v1.
+  # This commit's ADR and screenshot checkers, on throwaway repos and on this repo. The released ones are at v1.
   adr:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -39,8 +39,9 @@ jobs:
       - uses: ./setup
         with:
           sync: ""
-      - run: uvx --python 3.13 pytest -p no:cacheprovider adr
+      - run: uvx --python 3.13 pytest -p no:cacheprovider adr screenshots
       - uses: ./adr
+      - uses: ./screenshots
 
   checks:
     uses: ./.github/workflows/checks.yml

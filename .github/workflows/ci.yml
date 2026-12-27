@@ -45,6 +45,8 @@ jobs:
   # This commit's screenshots check, on fixtures and on this repo's PRs, where nothing matches. The released one is
   # screenshots@v1.
   screenshots:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -16,6 +16,9 @@ UI = r"\.(vue|tsx|jsx|css|scss)$|Views?/.+\.swift$"
     [
         "```example```\n\n![after](a.png)",
         "    ```\n\n![after](a.png)",
+        "```\r\ncode\r\n```\r\n![after](a.png)",
+        "```\ncode\n````\n![after](a.png)",
+        "a `\n\n![after](a.png)\n\nb `",
         "Before/after:\n\n![after](https://example.com/a.png)",
         '<img width="400" alt="after" src="https://example.com/a.png">',
         "https://github.com/user-attachments/assets/0b1c2d3e-aaaa-bbbb-cccc-123456789abc",

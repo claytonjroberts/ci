@@ -9,9 +9,9 @@ from pathlib import Path
 
 HIDDEN = re.compile(
     r"<!--.*?(?:-->|\Z)"
-    r"|^[ \t]{0,3}(`{3,}(?!`)(?![^`\n]*`)|~{3,}).*?(?:^[ \t]*\1[ \t]*$|\Z)"
-    r"|^[ \t]{4,}(`{3,}|~{3,}).*?^[ \t]*\2[ \t]*$"
-    r"|(?<!`)(`+)(?!`).*?(?<!`)\3(?!`)",
+    r"|^[ \t]{0,3}((?=`+[^`\n]*$|~)([`~])\2{2,}+).*?(?:^[ \t]*\1\2*[ \t]*$|\Z)"
+    r"|^[ \t]{4,}(([`~])\4{2,}+).*?^[ \t]*\3\4*[ \t]*$"
+    r"|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)\5(?!`)",
     re.DOTALL | re.MULTILINE,
 )
 """Ignore comments and code. Require a closing fence at list depth to avoid swallowing later prose."""
@@ -32,7 +32,7 @@ def problem(body: str, paths: list[str], ui_files: str) -> str | None:
     except re.error as error:
         raise ValueError(f"ui-files is not a valid regex: {error}") from error
     ui = [path for path in paths if pattern.search(path)]
-    shown = HIDDEN.sub("", body)
+    shown = HIDDEN.sub("", body.replace("\r\n", "\n"))
     if not ui or IMAGE.search(shown) or ESCAPE.search(shown):
         return None
     listed = "\n".join(f"  {path}" for path in ui)

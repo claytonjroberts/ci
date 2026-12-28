@@ -366,7 +366,8 @@ class Checks(unittest.TestCase):
         shutil.which("swiftlint") or os.environ.get("CI"), "no swiftlint"
     )
     def test_real_swiftlint(self) -> None:
-        (version,) = re.findall(r"VERSION: (\S+)", WORKFLOW)
+        pin = Path("swiftlint/action.yml").read_text()
+        (version,) = re.findall(r"VERSION: (\S+)", pin)
         installed = subprocess.check_output(["swiftlint", "version"], text=True)
         assert installed.strip() == version
 
@@ -387,17 +388,6 @@ class Checks(unittest.TestCase):
         result = lint(vendor)
         assert result.returncode == 0, result.stderr
         assert lint({".swiftlint.yml": "excluded: [\n", **good}).returncode
-
-    def test_swiftlint_pins_agree(self) -> None:
-        # shortcut: three copies until v1 carries swiftlint/; then both point at swiftlint@v1 and this test goes.
-        pin = Path("swiftlint/action.yml").read_text()
-        (version,) = re.findall(r"VERSION: (\S+)", pin)
-        sums = re.findall(r"sum=([0-9a-f]{64})", pin)
-        assert f"VERSION: {version}" in WORKFLOW
-        assert sums == re.findall(r"sum=([0-9a-f]{64})", WORKFLOW)
-        xcode = Path("xcode/action.yml").read_text()
-        assert f"swiftlint-{version} " in xcode and f"download/{version}/" in xcode
-        assert sums[-1] in xcode
 
 
 if __name__ == "__main__":

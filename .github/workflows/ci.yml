@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./xcode
       - run: just --version && uv --version && xcodegen --version && swiftlint version
-      # This commit's SwiftLint pin; checks.yml and xcode keep their own copies until v1 has it.
+      # This commit's SwiftLint pin; xcode installs the released swiftlint@v1.
       - uses: ./swiftlint
       - run: swiftlint version
       - uses: ./xcresult

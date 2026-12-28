@@ -19,7 +19,7 @@ runs:
         sync: mkdir -p "$UV_CACHE_DIR"
 
     # Each pinned to a release and its checksum: bump the version and sha256 together.
-    - name: Install XcodeGen and SwiftLint
+    - name: Install XcodeGen
       shell: bash
       run: |
         set -euo pipefail
@@ -40,9 +40,8 @@ runs:
         install xcodegen-2.49.0 \
           https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip \
           ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53 xcodegen/bin
-        install swiftlint-0.65.1 \
-          https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip \
-          c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0 .
+
+    - uses: claytonjroberts/ci/swiftlint@v1
 
     - name: Versions
       shell: bash

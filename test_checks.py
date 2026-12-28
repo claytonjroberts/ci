@@ -72,7 +72,7 @@ class Checks(unittest.TestCase):
                         env=env,
                         check=True,
                     )
-            for tool in ("uvx", "npx"):
+            for tool in ("uvx", "npx", "swiftlint"):
                 stub = root / tool
                 stub.write_text(
                     '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
@@ -131,6 +131,7 @@ class Checks(unittest.TestCase):
     steps: ClassVar[dict[str, tuple[str, ...]]] = {
         "shellcheck": ("shellcheck",),
         "prettier": ("web-files", "prettier"),
+        "swiftlint": ("swift-files", "swiftlint"),
     }
 
     prefix: ClassVar[dict[str, list[bytes]]] = {
@@ -152,6 +153,14 @@ class Checks(unittest.TestCase):
             b".prettierignore",
             b"--with-node-modules",
         ],
+        "swiftlint": [
+            b"lint",
+            b"--strict",
+            b"--quiet",
+            b"--force-exclude",
+            b"--reporter",
+            b"github-actions-logging",
+        ],
     }
 
     def test_empty_and_failed_discovery(self) -> None:
@@ -163,7 +172,11 @@ class Checks(unittest.TestCase):
                 self.run_job(job, {"README.md": "text"}, skipped=("README.md",))
 
     def test_failed_lint_fails_the_job(self) -> None:
-        for job, name in (("shellcheck", "a.sh"), ("prettier", "a.js")):
+        for job, name in (
+            ("shellcheck", "a.sh"),
+            ("prettier", "a.js"),
+            ("swiftlint", "a.swift"),
+        ):
             with self.subTest(job=job):
                 self.run_job(job, {name: ""}, fails="lint")
 
@@ -214,7 +227,11 @@ class Checks(unittest.TestCase):
         )
 
     def test_symlinks_checked_out_as_files(self) -> None:
-        for job, name in (("shellcheck", "link.sh"), ("prettier", "link.js")):
+        for job, name in (
+            ("shellcheck", "link.sh"),
+            ("prettier", "link.js"),
+            ("swiftlint", "link.swift"),
+        ):
             with self.subTest(job=job):
                 self.run_job(
                     job, {name: "target", "real" + name[4:]: ""}, links=(name,)
@@ -288,6 +305,13 @@ class Checks(unittest.TestCase):
             written = output.read_text() if output.exists() else ""
             return f"failed {written}" if result.returncode else written
 
+    def test_swift_paths(self) -> None:
+        self.run_job(
+            "swiftlint",
+            {"apple/App/A.swift": "", "Package.swift": "", "a.swiftinterface": ""},
+            skipped=("a.swiftinterface",),
+        )
+
     def test_changed_files(self) -> None:
         assert (
             self.changed("pull_request", ("web/a.ts", "README.md")) == "changed=true\n"
@@ -316,7 +340,11 @@ class Checks(unittest.TestCase):
         assert self.changed("pull_request", ("web/a.ts",), pattern="(") == "failed "
 
     def test_batches_fit_windows_command_line(self) -> None:
-        for job, suffix in (("shellcheck", ".sh"), ("prettier", ".js")):
+        for job, suffix in (
+            ("shellcheck", ".sh"),
+            ("prettier", ".js"),
+            ("swiftlint", ".swift"),
+        ):
             with self.subTest(job=job):
                 self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
 

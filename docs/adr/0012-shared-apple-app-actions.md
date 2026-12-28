@@ -1,4 +1,4 @@
-# ADR 0011: Share the Apple app build's actions; keep each app's workflows in its repo
+# ADR 0012: Share the Apple app build's actions; keep each app's workflows in its repo
 
 **Status:** Accepted — 2026-12-28
 **Deciders:** Clayton

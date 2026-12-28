@@ -27,7 +27,7 @@ jobs:
         run: uv run --no-project --python 3.13 python test_checks.py
       - run: just --version && uv --version
 
-  # This commit's Apple app actions (ADR 0011). No bundle, so xcresult reports none; signing needs secrets.
+  # This commit's Apple app actions (ADR 0012). No bundle, so xcresult reports none; signing needs secrets.
   apple:
     runs-on: macos-latest
     timeout-minutes: 10

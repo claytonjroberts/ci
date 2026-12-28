@@ -1,8 +1,8 @@
-# One test-result report for every app repo (ADR 0011).
+# One test-result report for every app repo (ADR 0012).
 name: xcresult
 description: >-
   Print the newest test result bundle's summary, which `xcodebuild -quiet` hides, and upload the bundle when a
-  test failed. Run it with `if: ${{ !cancelled() }}` after the tests.
+  test failed. Run it after the tests under `if: !cancelled()`.
 
 inputs:
   path:

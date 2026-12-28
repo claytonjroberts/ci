@@ -1,4 +1,4 @@
-# One Apple toolchain for every app repo, in place of each repo's own (ADR 0011).
+# One Apple toolchain for every app repo, in place of each repo's own (ADR 0012).
 name: Xcode
 description: For an app built with the runner's selected Xcode - setup's uv and just, pinned XcodeGen and SwiftLint, and an optional Swift package cache.
 

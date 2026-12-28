@@ -1,4 +1,4 @@
-# One fastlane setup for every app repo (ADR 0011).
+# One fastlane setup for every app repo (ADR 0012).
 name: Fastlane
 description: Ruby and the fastlane a repo's Gemfile allows. Needs BUNDLE_GEMFILE set to that Gemfile.
 

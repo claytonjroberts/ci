@@ -1,4 +1,4 @@
-# One CI signing setup for every app repo (ADR 0011).
+# One CI signing setup for every app repo (ADR 0012).
 name: Apple signing
 description: >-
   Install: the App Store Connect API key to a file and the distribution certificate into a throwaway keychain,

@@ -302,11 +302,11 @@ jobs:
           trap 'rm -f "$err"' EXIT
           # shellcheck disable=SC2016 # expanded by the inner bash
           xargs -0 -s 7000 bash -c '
-            swiftlint lint --strict --quiet --force-exclude --reporter github-actions-logging "$@" 2> "$0" || {
-              status=$?
-              cat "$0" >&2
-              [ "$status" = 1 ] && grep -q "^Error: No lintable files found at paths: " "$0"
-            }' "$err" < "$RUNNER_TEMP/swift-files"
+            swiftlint lint --strict --quiet --force-exclude --reporter github-actions-logging "$@" 2> "$0"
+            status=$?
+            cat "$0" >&2
+            [ "$status" = 0 ] || { [ "$status" = 1 ] && grep -q "^Error: No lintable files found at paths: " "$0"; }
+          ' "$err" < "$RUNNER_TEMP/swift-files"
 
       # A repo opts in by configuring ty (ADR 0003); until then only this check runs. Last, as its setup syncs the repo.
       - id: ty-configured

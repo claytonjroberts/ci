@@ -1,9 +1,11 @@
 #!/bin/bash
 # CI signing material from GitHub secrets, and its removal.
 #
-#   signing.sh install   writes the API key, imports the distribution
-#                        certificate into a throwaway keychain, and exports
-#                        ASC_KEY_PATH / ASC_KEY_ID / ASC_ISSUER_ID for `just`
+#   signing.sh install   writes the API key, imports the distribution or
+#                        Developer ID certificate, and Apple's Developer ID
+#                        intermediate, into a throwaway keychain, and exports
+#                        ASC_KEY_PATH / ASC_KEY_ID / ASC_ISSUER_ID and
+#                        SIGNING_KEYCHAIN for later steps
 #   signing.sh remove    deletes both (run it even when the job fails)
 #
 # Reads ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the .p8 text),
@@ -30,6 +32,11 @@ case "${1:-}" in
     security import "$work/dist.p12" -k "$keychain" -P "$DIST_CERT_PASSWORD" \
       -A -t cert -f pkcs12
     rm "$work/dist.p12"
+    # Apple's Developer ID G2 intermediate, so a Developer ID identity chains to Apple's root on a Mac
+    # that lacks it. From apple.com/certificateauthority; the hash check catches a corrupted file.
+    ca="$(dirname "$0")/DeveloperIDG2CA.cer"
+    echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $ca" | shasum -a 256 -c - >/dev/null
+    security import "$ca" -k "$keychain"
     # codesign may use the key without a prompt.
     security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
     # Searched first, the login keychain after it.
@@ -41,6 +48,7 @@ case "${1:-}" in
       echo "ASC_KEY_PATH=$key_path"
       echo "ASC_KEY_ID=$ASC_KEY_ID"
       echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"
+      echo "SIGNING_KEYCHAIN=$keychain"
     } >>"$GITHUB_ENV"
     ;;
   remove)

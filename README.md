@@ -9,6 +9,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
 | [`swiftlint`](swiftlint/action.yml) | Composite action: the one SwiftLint pin, put on PATH on Linux or macOS ([ADR 0013](docs/adr/0013-swiftlint-every-swift-file.md)) |
 | [`xcode`](xcode/action.yml), [`fastlane`](fastlane/action.yml), [`apple-signing`](apple-signing/action.yml), [`xcresult`](xcresult/action.yml) | Composite actions for an Apple app on a self-hosted Mac: setup's uv and just with pinned XcodeGen and SwiftLint, fastlane's gems, CI signing, and the test result summary ([ADR 0012](docs/adr/0012-shared-apple-app-actions.md)) |
+| [`macos-notarize`](macos-notarize/action.yml), [`homebrew-tap`](homebrew-tap/action.yml) | Composite actions for a macOS app shipped through Homebrew: Developer ID signing, notarization and stapling after `apple-signing`, then the tap's cask and an optional release in the tap repo ([ADR 0014](docs/adr/0014-shared-macos-notarize-and-homebrew-tap.md)) |
 | [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ADR checks, and one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)), actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), SwiftLint ([ADR 0013](docs/adr/0013-swiftlint-every-swift-file.md)), and ty 1.0 when the repo configures ty; its `changed` output says whether a PR touched `changed-files` ([ADR 0010](docs/adr/0010-the-lint-job-says-which-paths-changed.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
@@ -113,6 +114,35 @@ An Apple app's jobs are its own, on its own Mac runner. Each uses the actions it
         if: always()
         with:
           remove: "true"
+```
+
+A macOS app shipped through Homebrew signs, notarizes and publishes after its build. The tap job mints write
+credentials, so give it a hosted runner rather than a persistent Mac that runs PR code:
+
+```yaml
+      # ... apple-signing as above, with the Developer ID Application .p12 as dist-cert-p12 ...
+      - id: notarize
+        uses: claytonjroberts/ci/macos-notarize@v1
+        with:
+          app: build/App.app
+          zip: build/App.zip
+          entitlements: App/App.entitlements
+      # ... render app.rb with steps.notarize.outputs.sha256, upload it and the zip as artifact "release" ...
+  tap:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - uses: claytonjroberts/ci/homebrew-tap@v1
+        with:
+          app-id: ${{ vars.HOMEBREW_TAP_APP_ID }} # a GitHub App installed on the tap, Contents read and write
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          tap: owner/homebrew-app
+          cask: app.rb
+          version: ${{ inputs.version }}
+          release-files: App.zip # optional: publish it as the tap repo's release v<version>
 ```
 
 ## Releasing

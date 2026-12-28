@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import textwrap
@@ -31,10 +32,11 @@ class Checks(unittest.TestCase):
         fails: Literal["discovery", "lint"] | None = None,
         links: tuple[str, ...] = (),
         skipped: tuple[str, ...] = (),
+        real: bool = False,
     ) -> None:
         """Run the check's step scripts, with `fails` breaking discovery or the linter.
 
-        `links` are indexed as symlinks checked out as plain files.
+        `links` are indexed as symlinks checked out as plain files. `real` runs the linter on PATH, not a stub.
         """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -73,6 +75,8 @@ class Checks(unittest.TestCase):
                         check=True,
                     )
             for tool in ("uvx", "npx", "swiftlint"):
+                if real and tool == job:
+                    continue
                 stub = root / tool
                 stub.write_text(
                     '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
@@ -87,6 +91,8 @@ class Checks(unittest.TestCase):
                 assert result.returncode != 0
                 return
             assert result.returncode == 0, result.stderr
+            if real:
+                return
             args = root / "args"
             expected = [
                 os.fsencode("./" + name)
@@ -158,7 +164,6 @@ class Checks(unittest.TestCase):
             b"--strict",
             b"--quiet",
             b"--force-exclude",
-            b"--allow-zero-lintable-files",
             b"--reporter",
             b"github-actions-logging",
         ],
@@ -348,6 +353,25 @@ class Checks(unittest.TestCase):
         ):
             with self.subTest(job=job):
                 self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
+
+    @unittest.skipUnless(
+        shutil.which("swiftlint") or os.environ.get("CI"), "no swiftlint"
+    )
+    def test_real_swiftlint(self) -> None:
+        (version,) = re.findall(r"VERSION: (\S+)", WORKFLOW)
+        installed = subprocess.check_output(["swiftlint", "version"], text=True)
+        assert installed.strip() == version
+        good = {"Good.swift": "let value = 1\n"}
+        self.run_job("swiftlint", good, real=True)
+        self.run_job("swiftlint", {"Bad.swift": "let x = 1\n"}, fails="lint", real=True)
+        # The config's `excluded` can leave a batch, or every file, with nothing to lint.
+        vendor = {
+            ".swiftlint.yml": "excluded:\n  - Vendor\n",
+            "Vendor/V.swift": "let x = 1\n",
+        }
+        self.run_job("swiftlint", vendor, real=True)
+        broken = {".swiftlint.yml": "excluded: [\n", **good}
+        self.run_job("swiftlint", broken, fails="lint", real=True)
 
     def test_swiftlint_pins_agree(self) -> None:
         # shortcut: three copies until v1 carries swiftlint/; then both point at swiftlint@v1 and this test goes.

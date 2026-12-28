@@ -30,7 +30,7 @@ widget sat outside them, unformatted. Clayton asked for a CSS, HTML, TS and JS l
 **Positive:** every web file in every repo is formatted one way, files outside the app's folder included, and
 the formatter changes only in a PR here.
 
-**Negative / risks:** `v1` can't move until every caller of `checks.yml@v1` passes. A repo whose Prettier
+**Negative / risks:** `v1` can't move until every caller of `checks.yml@v1` passes. [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge. A repo whose Prettier
 config names a plugin fails the job, since `npx` installs Prettier alone; it turns the job off and checks in
 its own recipe. A repo pinning another Prettier version disagrees with CI on that release's changes.
 

@@ -390,5 +390,68 @@ class Checks(unittest.TestCase):
         assert lint({".swiftlint.yml": "excluded: [\n", **good}).returncode
 
 
+CI = Path(".github/workflows/ci.yml").read_text()
+MOVE_V1 = CI.split("\n  move-v1:\n")[1]
+
+
+class MoveV1(unittest.TestCase):
+    def test_needs_every_other_job(self) -> None:
+        jobs = set(re.findall(r"^  ([\w-]+):$", CI.split("\njobs:\n")[1], re.MULTILINE))
+        (needs,) = re.findall(r"^    needs: \[(.*)\]$", MOVE_V1, re.MULTILINE)
+        assert set(needs.split(", ")) == jobs - {"move-v1"}
+
+    def test_never_moves_back(self) -> None:
+        """A run whose checkout saw v1 at an older commit leaves it where another run has since moved it."""
+        script = textwrap.dedent(MOVE_V1.split("        run: |\n")[1])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env |= {
+                "GIT_CEILING_DIRECTORIES": directory,
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_AUTHOR_NAME": "t",
+                "GIT_AUTHOR_EMAIL": "t@t",
+                "GIT_COMMITTER_NAME": "t",
+                "GIT_COMMITTER_EMAIL": "t@t",
+            }
+
+            def git(*args: str) -> str:
+                return subprocess.run(
+                    ["git", *args],
+                    cwd=root / "work",
+                    env=env,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+
+            subprocess.run(
+                ["git", "init", "-q", "--bare", root / "origin"], env=env, check=True
+            )
+            subprocess.run(["git", "init", "-q", root / "work"], env=env, check=True)
+            git("remote", "add", "origin", str(root / "origin"))
+            a, b, c = (
+                git("commit", "-q", "--allow-empty", "-m", m)
+                or git("rev-parse", "HEAD")
+                for m in "abc"
+            )
+            git("push", "-q", "origin", f"{c}:refs/heads/main", f"{c}:refs/tags/v1")
+            git("tag", "v1", a)
+
+            for sha, expected in ((b, c), (c, c)):
+                env["GITHUB_SHA"] = sha
+                subprocess.run(
+                    ["bash", "-c", script], cwd=root / "work", env=env, check=True
+                )
+                assert git("ls-remote", "origin", "refs/tags/v1").split()[0] == expected
+            # Forward from where v1 is: the run for b moves it on to a newer commit.
+            git("push", "-q", "--force", "origin", f"{a}:refs/tags/v1")
+            env["GITHUB_SHA"] = b
+            subprocess.run(
+                ["bash", "-c", script], cwd=root / "work", env=env, check=True
+            )
+            assert git("ls-remote", "origin", "refs/tags/v1").split()[0] == b
+
+
 if __name__ == "__main__":
     unittest.main()

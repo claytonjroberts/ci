@@ -21,11 +21,15 @@ lives in someone's head, not in code, and moving the tag by hand is what carries
 1. **`v1` moves itself to every commit on `main` whose CI passes.** A `move-v1` job in `ci.yml` runs on a push
    to `main`, `needs` every other job there, and force-pushes `refs/tags/v1` to that commit with the workflow's
    own `contents: write` token.
-2. **It never moves backwards.** Moves run one at a time, and a run skips the move when `v1` already contains
-   its commit, so a slow run for an older commit can't undo a newer one.
+2. **It never moves backwards.** A run re-reads `v1` and skips the move when `v1` already contains its commit,
+   so a slow run for an older commit can't undo a newer one. Its push is a `--force-with-lease` on the `v1` it
+   read, so two runs that race retry rather than overwrite each other. There is no concurrency group: GitHub
+   cancels a pending run when another queues, which would leave that commit untagged.
 3. **Caller readiness is checked before merge, not before the tag moves.** A change that would turn callers red
    (a new check on by default, a new required permission) lands off by default or waits to merge until callers
-   pass. Merging it is the release. A breaking input change still gets `v2`.
+   pass. Merging it is the release. A breaking input change still gets `v2`. This replaces the wait for callers
+   before `v1` moves in ADR 0001's and 0012's consequences, ADR 0005's decision 6, and the consequences of ADRs
+   0006, 0007, 0008 and 0013; each now points here, and the rest of those records stands.
 
 ## Consequences
 
@@ -33,8 +37,8 @@ lives in someone's head, not in code, and moving the tag by hand is what carries
 always a commit that passed this repo's CI.
 
 **Negative / risks:** nothing holds a merge back for callers any more, so a change that breaks a caller breaks
-it the moment its CI passes. The fix is a revert or a fix-forward on `main`, which moves `v1` again. A job
-added to `ci.yml` without being added to `move-v1`'s `needs` doesn't gate the move.
+it the moment its CI passes. The fix is a revert or a fix-forward on `main`, which moves `v1` again. `move-v1`'s `needs` is a
+list kept by hand; `test_checks.py` fails when it misses a job in `ci.yml`.
 
 ## Alternatives considered
 

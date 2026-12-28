@@ -36,7 +36,7 @@ migrations, desktop and iOS releases) have nothing in common beyond that.
 **Positive:** a toolchain or action-version bump happens once. A new repo gets CI from one short job.
 
 **Negative / risks:** moving `v1` changes every caller's next run at once, so a bad release breaks them
-all, secret-holding jobs included, since a SHA pin would need a bump PR in each repo. Check a change against a caller's PR, pinned to the branch, before moving the tag. Job names change
+all, secret-holding jobs included, since a SHA pin would need a bump PR in each repo. Check a change against a caller's PR, pinned to the branch, before moving the tag. [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge. Job names change
 to `checks / <command>`, so a branch rule must require the caller's own gate job, not a matrix leg.
 
 ## Alternatives considered

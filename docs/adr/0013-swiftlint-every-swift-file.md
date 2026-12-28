@@ -37,7 +37,7 @@ only in a PR here.
 
 **Negative / risks:** on Linux the SourceKit rules are skipped with a warning, so a repo that relies on one runs
 SwiftLint on macOS too. Windows has no SwiftLint build: a Windows caller with Swift files turns the step off.
-`v1` can't move until every caller of `checks.yml@v1` with Swift files passes.
+`v1` can't move until every caller of `checks.yml@v1` with Swift files passes. [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge.
 
 ## Alternatives considered
 

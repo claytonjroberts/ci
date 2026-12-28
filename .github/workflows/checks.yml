@@ -248,7 +248,7 @@ jobs:
           # xargs batches stay under cmd.exe's 8191-character limit, which npx runs through on Windows; Prettier 3 would also apply .gitignore and skip node_modules.
           xargs -0 -s 7000 npx --yes --prefix "$npm_root" prettier@3.9.10 --check --ignore-path .prettierignore --with-node-modules < "$RUNNER_TEMP/web-files"
 
-      # Every tracked .swift file, with the repo's .swiftlint.yml (ADR 0011). SwiftLint is fetched only when there is one.
+      # Every tracked .swift file, with the repo's .swiftlint.yml (ADR 0013). SwiftLint is fetched only when there is one.
       - name: Find Swift files
         id: swift-files
         if: ${{ !cancelled() && inputs.swiftlint }}

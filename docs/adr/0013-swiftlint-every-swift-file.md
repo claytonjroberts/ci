@@ -1,4 +1,4 @@
-# ADR 0011: Lint every repo's Swift files with one pinned SwiftLint
+# ADR 0013: Lint every repo's Swift files with one pinned SwiftLint
 
 **Status:** Proposed — 2026-12-28
 **Deciders:** Clayton

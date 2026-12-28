@@ -27,6 +27,16 @@ jobs:
         run: uv run --no-project --python 3.13 python test_checks.py
       - run: just --version && uv --version
 
+  # This commit's Apple app actions (ADR 0012). No bundle, so xcresult reports none; signing needs secrets.
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./xcode
+      - run: just --version && uv --version && xcodegen --version && swiftlint version
+      - uses: ./xcresult
+
   # This commit's ADR checker, on throwaway repos and on this repo. The released one is adr@v1.
   adr:
     runs-on: ubuntu-latest

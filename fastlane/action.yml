@@ -1,0 +1,19 @@
+# One fastlane setup for every app repo (ADR 0012).
+name: Fastlane
+description: Ruby and the fastlane a repo's Gemfile allows. Needs BUNDLE_GEMFILE set to that Gemfile.
+
+runs:
+  using: composite
+  steps:
+    - name: Ruby (GitHub-hosted)
+      if: runner.environment == 'github-hosted'
+      uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+      with:
+        ruby-version: "3.4"
+        bundler-cache: true
+
+    # A self-hosted Mac brings its own Ruby (`brew install ruby`, on PATH).
+    - name: Gems (self-hosted)
+      if: runner.environment != 'github-hosted'
+      shell: bash
+      run: bundle install

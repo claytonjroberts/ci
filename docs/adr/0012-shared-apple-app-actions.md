@@ -37,7 +37,7 @@ blocks are the same everywhere.
 
 ## Consequences
 
-**Positive:** a tool bump or signing fix happens once. A new app, such as Summoner's, gets its toolchain,
+**Positive:** a tool bump or signing fix happens once. A new app gets its toolchain,
 signing and test report from four `uses:` lines.
 
 **Negative / risks:** bumping XcodeGen or SwiftLint here changes every app's next run at once. A new SwiftLint

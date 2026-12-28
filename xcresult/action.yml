@@ -1,0 +1,35 @@
+# One test-result report for every app repo (ADR 0011).
+name: xcresult
+description: >-
+  Print the newest test result bundle's summary, which `xcodebuild -quiet` hides, and upload the bundle when a
+  test failed. Run it with `if: ${{ !cancelled() }}` after the tests.
+
+inputs:
+  path:
+    description: Directory holding the .xcresult bundles.
+    default: build/DerivedData/Logs/Test
+
+runs:
+  using: composite
+  steps:
+    - id: summary
+      shell: bash
+      env:
+        DIR: ${{ inputs.path }}
+      run: |
+        set -euo pipefail
+        # A build or lint failure before the tests leaves no bundle.
+        bundle=$(find "$DIR" -maxdepth 1 -name '*.xcresult' -print0 2>/dev/null | xargs -0 ls -td 2>/dev/null | head -1) || true
+        if [ -z "$bundle" ]; then echo "No test result bundle in $DIR"; exit 0; fi
+        summary=$(xcrun xcresulttool get test-results summary --path "$bundle")
+        echo "$summary"
+        echo "bundle=$bundle" >>"$GITHUB_OUTPUT"
+        echo "result=$(jq -r .result <<<"$summary")" >>"$GITHUB_OUTPUT"
+
+    # The summary names a failure, not what led to it; the bundle has the logs.
+    - if: steps.summary.outputs.bundle != '' && steps.summary.outputs.result != 'Passed'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-results-${{ github.job }}
+        path: ${{ steps.summary.outputs.bundle }}
+        retention-days: 7

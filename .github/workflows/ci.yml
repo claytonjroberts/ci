@@ -67,3 +67,29 @@ jobs:
       changed-files: "^setup/"
       # The adr job above runs this commit's checker; the released one is adr@v1.
       adr: false
+
+  # v1 tracks the latest green main (ADR 0015): runs only on a push to main, after every job above passes.
+  move-v1:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [setup, apple, adr, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One at a time, so the check below sees the tag the last move left.
+    concurrency: move-v1
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All history and tags, to compare this commit with where v1 is.
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          set -euo pipefail
+          # A slower run for an older commit must not move v1 back past a newer one.
+          if git merge-base --is-ancestor "$GITHUB_SHA" refs/tags/v1; then
+            echo "v1 is already at or past $GITHUB_SHA"
+            exit 0
+          fi
+          git tag -f v1 "$GITHUB_SHA"
+          git push -f origin refs/tags/v1

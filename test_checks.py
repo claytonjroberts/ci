@@ -158,6 +158,7 @@ class Checks(unittest.TestCase):
             b"--strict",
             b"--quiet",
             b"--force-exclude",
+            b"--allow-zero-lintable-files",
             b"--reporter",
             b"github-actions-logging",
         ],

@@ -33,7 +33,7 @@ To turn on the ty check, add `[tool.ty]` to `pyproject.toml` (or a `ty.toml`) on
 passes ([ADR 0003](docs/adr/0003-ty-check-opt-in-by-config.md)).
 
 The lint job's `shellcheck` and `prettier` steps run `shellcheck-py==0.12.0.1` and `prettier@3.9.10` over every tracked
-script and css/html/js/ts/vue file, and `swiftlint` runs SwiftLint 0.65.1 over every tracked .swift file with the root `.swiftlint.yml`. A repo that runs any of them in its own recipe pins the same version, and keeps its
+script and css/html/js/ts/vue file, and `swiftlint` runs SwiftLint 0.65.1 over every tracked .swift file with the repo's `.swiftlint.yml` files. A repo that runs any of them in its own recipe pins the same version, and keeps its
 Prettier config and `.prettierignore` at the root, where a run from there finds them.
 
 A repo that runs its checks itself, using only `setup`, still gets the shared checks by calling `checks.yml` with no commands:

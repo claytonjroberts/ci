@@ -297,7 +297,7 @@ jobs:
         run: |
           set -euo pipefail
           # Named paths skip the config's `included`; --force-exclude still applies its `excluded`.
-          xargs -0 -s 7000 swiftlint lint --strict --quiet --force-exclude --reporter github-actions-logging < "$RUNNER_TEMP/swift-files"
+          xargs -0 -s 7000 swiftlint lint --strict --quiet --force-exclude --allow-zero-lintable-files --reporter github-actions-logging < "$RUNNER_TEMP/swift-files"
 
       # A repo opts in by configuring ty (ADR 0003); until then only this check runs. Last, as its setup syncs the repo.
       - id: ty-configured

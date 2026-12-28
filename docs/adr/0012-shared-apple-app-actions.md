@@ -41,7 +41,7 @@ blocks are the same everywhere.
 signing and test report from four `uses:` lines.
 
 **Negative / risks:** bumping XcodeGen or SwiftLint here changes every app's next run at once. A new SwiftLint
-rule can fail all of them, so check a bump against an app's PR before moving `v1`. Signing secrets pass
+rule can fail all of them, so check a bump against an app's PR before moving `v1`. [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge. Signing secrets pass
 through `apple-signing`'s inputs, so a bad `v1` reaches release jobs too (ADR 0001's accepted cost).
 
 ## Alternatives considered

@@ -400,57 +400,107 @@ class MoveV1(unittest.TestCase):
         (needs,) = re.findall(r"^    needs: \[(.*)\]$", MOVE_V1, re.MULTILINE)
         assert set(needs.split(", ")) == jobs - {"move-v1"}
 
-    def test_never_moves_back(self) -> None:
-        """A run whose checkout saw v1 at an older commit leaves it where another run has since moved it."""
+    def setUp(self) -> None:
+        """A clone with commits a, b and c, whose origin has main and v1 at c and whose own v1 is still at a."""
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(directory)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env |= {
+            "GIT_CEILING_DIRECTORIES": directory,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        }
+        subprocess.run(
+            ["git", "init", "-q", "--bare", self.root / "origin"],
+            env=self.env,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "init", "-q", self.root / "work"], env=self.env, check=True
+        )
+        self.git("remote", "add", "origin", str(self.root / "origin"))
+        self.a, self.b, self.c = (
+            self.git("commit", "-q", "--allow-empty", "-m", m)
+            or self.git("rev-parse", "HEAD")
+            for m in "abc"
+        )
+        self.git(
+            "push",
+            "-q",
+            "origin",
+            f"{self.c}:refs/heads/main",
+            f"{self.c}:refs/tags/v1",
+        )
+        self.git("tag", "v1", self.a)
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.root / "work",
+            env=self.env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def move(
+        self, sha: str, stale_first_fetch: bool = False
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the job's step for `sha`; `stale_first_fetch` makes its first fetch a no-op, as if v1 moved after it."""
+        env = self.env | {"GITHUB_SHA": sha}
+        if stale_first_fetch:
+            stub = self.root / "bin" / "git"
+            stub.parent.mkdir(exist_ok=True)
+            marker = self.root / "fetched"
+            stub.write_text(
+                f'#!/bin/sh\nif [ "$1" = fetch ] && [ ! -e {marker} ]; then : > {marker}; exit 0; fi\n'
+                f'exec {shutil.which("git")} "$@"\n'
+            )
+            stub.chmod(0o755)
+            env["PATH"] = f"{stub.parent}:{env['PATH']}"
         script = textwrap.dedent(MOVE_V1.split("        run: |\n")[1])
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-            env |= {
-                "GIT_CEILING_DIRECTORIES": directory,
-                "GIT_CONFIG_GLOBAL": os.devnull,
-                "GIT_AUTHOR_NAME": "t",
-                "GIT_AUTHOR_EMAIL": "t@t",
-                "GIT_COMMITTER_NAME": "t",
-                "GIT_COMMITTER_EMAIL": "t@t",
-            }
+        return subprocess.run(
+            ["bash", "-c", script],
+            check=False,
+            cwd=self.root / "work",
+            env=env,
+            capture_output=True,
+            text=True,
+        )
 
-            def git(*args: str) -> str:
-                return subprocess.run(
-                    ["git", *args],
-                    cwd=root / "work",
-                    env=env,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
+    def v1(self) -> str:
+        return self.git("ls-remote", "origin", "refs/tags/v1").split()[0]
 
-            subprocess.run(
-                ["git", "init", "-q", "--bare", root / "origin"], env=env, check=True
-            )
-            subprocess.run(["git", "init", "-q", root / "work"], env=env, check=True)
-            git("remote", "add", "origin", str(root / "origin"))
-            a, b, c = (
-                git("commit", "-q", "--allow-empty", "-m", m)
-                or git("rev-parse", "HEAD")
-                for m in "abc"
-            )
-            git("push", "-q", "origin", f"{c}:refs/heads/main", f"{c}:refs/tags/v1")
-            git("tag", "v1", a)
+    def test_never_moves_back(self) -> None:
+        for stale in (False, True):
+            with self.subTest(stale_first_fetch=stale):
+                self.git("tag", "-f", "v1", self.a)
+                result = self.move(self.b, stale_first_fetch=stale)
+                assert result.returncode == 0, result.stderr
+                assert self.v1() == self.c
+                # The lease refused the push from the stale read, and the retry saw v1 at c.
+                assert ("stale info" in result.stdout + result.stderr) == stale
 
-            for sha, expected in ((b, c), (c, c)):
-                env["GITHUB_SHA"] = sha
-                subprocess.run(
-                    ["bash", "-c", script], cwd=root / "work", env=env, check=True
-                )
-                assert git("ls-remote", "origin", "refs/tags/v1").split()[0] == expected
-            # Forward from where v1 is: the run for b moves it on to a newer commit.
-            git("push", "-q", "--force", "origin", f"{a}:refs/tags/v1")
-            env["GITHUB_SHA"] = b
-            subprocess.run(
-                ["bash", "-c", script], cwd=root / "work", env=env, check=True
-            )
-            assert git("ls-remote", "origin", "refs/tags/v1").split()[0] == b
+    def test_moves_forward(self) -> None:
+        self.git("push", "-q", "--force", "origin", f"{self.a}:refs/tags/v1")
+        result = self.move(self.b)
+        assert result.returncode == 0, result.stderr
+        assert self.v1() == self.b
+
+    def test_stops_on_a_refusal(self) -> None:
+        """A refusal other than the lease, such as a token's missing permission, fails at once with the manual move."""
+        self.git("push", "-q", "--force", "origin", f"{self.a}:refs/tags/v1")
+        tries = self.root / "tries"
+        hook = self.root / "origin" / "hooks" / "pre-receive"
+        hook.write_text(f"#!/bin/sh\necho x >> {tries}\nexit 1\n")
+        hook.chmod(0o755)
+        result = self.move(self.b)
+        assert result.returncode
+        assert tries.read_text().count("x") == 1
+        assert f"git tag -f v1 {self.b} && git push -f origin v1" in result.stdout
 
 
 if __name__ == "__main__":

@@ -149,7 +149,8 @@ credentials, so give it a hosted runner rather than a persistent Mac that runs P
 
 Callers pin the `v1` tag, which always tracks the latest green `main`: once CI passes on a push to `main`, its
 `move-v1` job moves `v1` to that commit ([ADR 0015](docs/adr/0015-v1-tracks-the-latest-green-main.md)). Merging
-is releasing, so a change that would turn callers red lands off by default or waits until they pass.
+is releasing, so a change that would turn callers red lands off by default or waits until they pass. When
+`move-v1` fails, it prints the command to move `v1` by hand: `git tag -f v1 <sha> && git push -f origin v1`.
 A breaking input change gets `v2`.
 
 This repo is public and holds no secrets ([ADR 0002](docs/adr/0002-public-repo-without-secrets.md)).

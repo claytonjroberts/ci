@@ -23,7 +23,8 @@ lives in someone's head, not in code, and moving the tag by hand is what carries
    own `contents: write` token.
 2. **It never moves backwards.** A run re-reads `v1` and skips the move when `v1` already contains its commit,
    so a slow run for an older commit can't undo a newer one. Its push is a `--force-with-lease` on the `v1` it
-   read, so two runs that race retry rather than overwrite each other. There is no concurrency group: GitHub
+   read, so two runs that race retry rather than overwrite each other. Any other refusal fails the job at once
+and prints the command that moves `v1` by hand. There is no concurrency group: GitHub
    cancels a pending run when another queues, which would leave that commit untagged.
 3. **Caller readiness is checked before merge, not before the tag moves.** A change that would turn callers red
    (a new check on by default, a new required permission) lands off by default or waits to merge until callers
@@ -38,7 +39,10 @@ always a commit that passed this repo's CI.
 
 **Negative / risks:** nothing holds a merge back for callers any more, so a change that breaks a caller breaks
 it the moment its CI passes. The fix is a revert or a fix-forward on `main`, which moves `v1` again. `move-v1`'s `needs` is a
-list kept by hand; `test_checks.py` fails when it misses a job in `ci.yml`.
+list kept by hand; `test_checks.py` fails when it misses a job in `ci.yml`. `GITHUB_TOKEN` can't hold the
+`workflows` permission, so GitHub may refuse its push when `v1`'s new commit range changes
+`.github/workflows/`. Then `move-v1` fails red and someone moves `v1` by hand, as before. A token that could
+make that push is a secret, and this repo holds none (ADR 0002).
 
 ## Alternatives considered
 

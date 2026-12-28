@@ -296,8 +296,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Named paths skip the config's `included`; --force-exclude still applies its `excluded`.
-          xargs -0 -s 7000 swiftlint lint --strict --quiet --force-exclude --allow-zero-lintable-files --reporter github-actions-logging < "$RUNNER_TEMP/swift-files"
+          # Named paths skip the config's `included`; --force-exclude still applies its `excluded`, which can leave a batch
+          # with nothing to lint. SwiftLint 0.65 has no flag to allow that, so its exit 1 with that one error passes.
+          err=$(mktemp)
+          trap 'rm -f "$err"' EXIT
+          # shellcheck disable=SC2016 # expanded by the inner bash
+          xargs -0 -s 7000 bash -c '
+            swiftlint lint --strict --quiet --force-exclude --reporter github-actions-logging "$@" 2> "$0"
+            status=$?
+            cat "$0" >&2
+            [ "$status" = 0 ] || { [ "$status" = 1 ] && grep -q "^Error: No lintable files found at paths: " "$0"; }
+          ' "$err" < "$RUNNER_TEMP/swift-files"
 
       # A repo opts in by configuring ty (ADR 0003); until then only this check runs. Last, as its setup syncs the repo.
       - id: ty-configured

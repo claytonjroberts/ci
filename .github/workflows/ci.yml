@@ -23,12 +23,11 @@ jobs:
       - uses: ./setup
         with:
           sync: ""
+      # test_checks.py runs the lint job's swiftlint step with this real SwiftLint, and checks its version.
+      - if: runner.os != 'Windows'
+        uses: ./swiftlint
       - if: runner.os != 'Windows'
         run: uv run --no-project --python 3.13 python test_checks.py
-      - if: runner.os == 'Linux'
-        uses: ./swiftlint
-      - if: runner.os == 'Linux'
-        run: swiftlint version
       - run: just --version && uv --version
 
   # This commit's Apple app actions (ADR 0012). No bundle, so xcresult reports none; signing needs secrets.

@@ -1,11 +1,14 @@
 """Exercise the actual workflow scripts with local stand-ins for the linters."""
 
+import contextlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import textwrap
 import unittest
+from collections.abc import Generator
 from pathlib import Path
 from typing import ClassVar, Literal
 from unittest import mock
@@ -23,19 +26,14 @@ def step_script(step_id: str) -> str:
 
 
 class Checks(unittest.TestCase):
-    def run_job(
+    @contextlib.contextmanager
+    def fixture(
         self,
-        job: str,
         names: dict[str, str],
-        *,
         fails: Literal["discovery", "lint"] | None = None,
         links: tuple[str, ...] = (),
-        skipped: tuple[str, ...] = (),
-    ) -> None:
-        """Run the check's step scripts, with `fails` breaking discovery or the linter.
-
-        `links` are indexed as symlinks checked out as plain files.
-        """
+    ) -> Generator[tuple[Path, dict[str, str]]]:
+        """A repo of `names` with stub linters first on PATH, and the env to run steps in; `fails` as in `run_job`."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             # Run from a git hook, an inherited GIT_INDEX_FILE would point fixtures at the caller's index.
@@ -82,6 +80,22 @@ class Checks(unittest.TestCase):
             output.touch()
             env["GITHUB_OUTPUT"] = str(output)
             env["RUNNER_TEMP"] = directory
+            yield root, env
+
+    def run_job(
+        self,
+        job: str,
+        names: dict[str, str],
+        *,
+        fails: Literal["discovery", "lint"] | None = None,
+        links: tuple[str, ...] = (),
+        skipped: tuple[str, ...] = (),
+    ) -> None:
+        """Run the check's step scripts, with `fails` breaking discovery or the linter.
+
+        `links` are indexed as symlinks checked out as plain files.
+        """
+        with self.fixture(names, fails, links) as (root, env):
             result = self.run_steps(job, root, env)
             if fails:
                 assert result.returncode != 0
@@ -158,7 +172,6 @@ class Checks(unittest.TestCase):
             b"--strict",
             b"--quiet",
             b"--force-exclude",
-            b"--allow-zero-lintable-files",
             b"--reporter",
             b"github-actions-logging",
         ],
@@ -348,6 +361,32 @@ class Checks(unittest.TestCase):
         ):
             with self.subTest(job=job):
                 self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
+
+    @unittest.skipUnless(
+        shutil.which("swiftlint") or os.environ.get("CI"), "no swiftlint"
+    )
+    def test_real_swiftlint(self) -> None:
+        (version,) = re.findall(r"VERSION: (\S+)", WORKFLOW)
+        installed = subprocess.check_output(["swiftlint", "version"], text=True)
+        assert installed.strip() == version
+
+        def lint(names: dict[str, str]) -> subprocess.CompletedProcess[bytes]:
+            with self.fixture(names) as (root, env):
+                (root / "swiftlint").unlink()
+                return self.run_steps("swiftlint", root, env)
+
+        good = {"Good.swift": "let value = 1\n"}
+        result = lint(good)
+        assert result.returncode == 0, result.stderr
+        assert lint({"Bad.swift": "let x = 1\n"}).returncode
+        # The config's `excluded` can leave a batch, or every file, with nothing to lint.
+        vendor = {
+            ".swiftlint.yml": "excluded:\n  - Vendor\n",
+            "Vendor/V.swift": "let x = 1\n",
+        }
+        result = lint(vendor)
+        assert result.returncode == 0, result.stderr
+        assert lint({".swiftlint.yml": "excluded: [\n", **good}).returncode
 
     def test_swiftlint_pins_agree(self) -> None:
         # shortcut: three copies until v1 carries swiftlint/; then both point at swiftlint@v1 and this test goes.

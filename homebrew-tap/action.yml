@@ -2,7 +2,8 @@
 name: Homebrew tap
 description: >-
   Mint a GitHub App token for the tap, optionally publish files as a release of the tap repo, and commit a rendered
-  cask to its Casks/. A re-run of a published version changes nothing.
+  cask to its Casks/. The release is a draft until the cask lands, so a failed run can be re-run; a published
+  version is refused.
 
 inputs:
   app-id:
@@ -18,7 +19,7 @@ inputs:
     description: The rendered cask file; it lands at Casks/<its file name>.
     required: true
   version:
-    description: Named in the commit message, and the release's tag as v<version>.
+    description: Named in the commit message, and the release's tag as v<version>; give it without a leading v.
     required: true
   release-files:
     description: Files to publish as the tap repo's release v<version>, one per line; empty publishes none.
@@ -54,12 +55,16 @@ runs:
         set -euo pipefail
         files=()
         while read -r f; do [ -n "$f" ] && files+=("$f"); done <<<"$FILES"
-        # A rebuilt zip has a new hash, so replacing a published one would break the live cask.
-        if gh release view "$TAG" --repo "$TAP" >/dev/null 2>&1; then
-          echo "::error::$TAP already has release $TAG: release a new version"
-          exit 1
+        # A rebuilt zip has a new hash, so replacing a published one would break the live cask. A draft is an
+        # earlier run's that never reached its cask, so it goes.
+        if draft="$(gh release view "$TAG" --repo "$TAP" --json isDraft --jq .isDraft 2>/dev/null)"; then
+          if [ "$draft" != true ]; then
+            echo "::error::$TAP already has release $TAG: release a new version"
+            exit 1
+          fi
+          gh release delete "$TAG" --repo "$TAP" --yes
         fi
-        gh release create "$TAG" "${files[@]}" --repo "$TAP" --title "$TAG" --notes ""
+        gh release create "$TAG" "${files[@]}" --repo "$TAP" --title "$TAG" --notes "" --draft
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -86,3 +91,11 @@ runs:
           -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
           commit -m "${name%.rb} $VERSION"
         git push
+
+    - if: inputs.release-files != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        TAP: ${{ inputs.tap }}
+        TAG: v${{ inputs.version }}
+      run: gh release edit "$TAG" --repo "$TAP" --draft=false

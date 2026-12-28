@@ -20,7 +20,7 @@ result="$(xcrun notarytool submit "$ZIP" "${key[@]}" --wait --output-format json
 if [ "$(plutil -extract status raw - <<<"$result" 2>/dev/null)" != Accepted ]; then
   echo "$result"
   # Apple's reasons for a rejection are only in the submission's log.
-  id="$(plutil -extract id raw - <<<"$result" 2>/dev/null)" && xcrun notarytool log "$id" "${key[@]}"
+  id="$(plutil -extract id raw - <<<"$result" 2>/dev/null)" && xcrun notarytool log "$id" "${key[@]}" || true
   echo "::error::notarization was not accepted"
   exit 1
 fi

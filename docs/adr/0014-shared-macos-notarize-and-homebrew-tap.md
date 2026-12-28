@@ -24,8 +24,8 @@ Clayton asked that the release flow live here and that `apple-signing` be the on
 2. **`apple-signing` installs Apple's Developer ID G2 intermediate**, checked by hash, so a Developer ID
    certificate chains to Apple's root on a self-hosted Mac that lacks it.
 3. **`homebrew-tap`** mints a token for the tap from a GitHub App's id and key, optionally publishes files as the
-   tap repo's release `v<version>`, and commits the caller's rendered cask to `Casks/`. A re-run of a published
-   version changes nothing.
+   tap repo's release `v<version>`, and commits the caller's rendered cask to `Casks/`. It refuses a version whose
+   release exists: a rebuilt zip's hash would no longer match the published cask.
 4. **Callers render their own cask and pass every secret** as an input (ADR 0002): the certificate, the API key
    and the app's private key never live here.
 5. **Actions, not a reusable workflow.** Each app's build differs (XcodeGen, Nuitka), so the build job stays the

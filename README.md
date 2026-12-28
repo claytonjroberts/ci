@@ -127,10 +127,14 @@ credentials, so give it a hosted runner rather than a persistent Mac that runs P
           app: build/App.app
           zip: build/App.zip
           entitlements: App/App.entitlements
-      # ... upload the zip, render the cask with steps.notarize.outputs.sha256 ...
+      # ... render app.rb with steps.notarize.outputs.sha256, upload it and the zip as artifact "release" ...
   tap:
+    needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
       - uses: claytonjroberts/ci/homebrew-tap@v1
         with:
           app-id: ${{ vars.HOMEBREW_TAP_APP_ID }} # a GitHub App installed on the tap, Contents read and write

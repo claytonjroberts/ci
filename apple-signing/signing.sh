@@ -1,9 +1,11 @@
 #!/bin/bash
 # CI signing material from GitHub secrets, and its removal.
 #
-#   signing.sh install   writes the API key, imports the distribution
-#                        certificate into a throwaway keychain, and exports
-#                        ASC_KEY_PATH / ASC_KEY_ID / ASC_ISSUER_ID for `just`
+#   signing.sh install   writes the API key, imports the distribution or
+#                        Developer ID certificate, and Apple's Developer ID
+#                        intermediate, into a throwaway keychain, and exports
+#                        ASC_KEY_PATH / ASC_KEY_ID / ASC_ISSUER_ID and
+#                        SIGNING_KEYCHAIN for later steps
 #   signing.sh remove    deletes both (run it even when the job fails)
 #
 # Reads ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the .p8 text),
@@ -46,6 +48,7 @@ case "${1:-}" in
       echo "ASC_KEY_PATH=$key_path"
       echo "ASC_KEY_ID=$ASC_KEY_ID"
       echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"
+      echo "SIGNING_KEYCHAIN=$keychain"
     } >>"$GITHUB_ENV"
     ;;
   remove)

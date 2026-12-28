@@ -54,11 +54,12 @@ runs:
         set -euo pipefail
         files=()
         while read -r f; do [ -n "$f" ] && files+=("$f"); done <<<"$FILES"
+        # A rebuilt zip has a new hash, so replacing a published one would break the live cask.
         if gh release view "$TAG" --repo "$TAP" >/dev/null 2>&1; then
-          gh release upload "$TAG" "${files[@]}" --repo "$TAP" --clobber
-        else
-          gh release create "$TAG" "${files[@]}" --repo "$TAP" --title "$TAG" --notes ""
+          echo "::error::$TAP already has release $TAG: release a new version"
+          exit 1
         fi
+        gh release create "$TAG" "${files[@]}" --repo "$TAP" --title "$TAG" --notes ""
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:

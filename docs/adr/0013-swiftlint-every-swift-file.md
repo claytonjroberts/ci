@@ -22,7 +22,9 @@ SourceKit, which only a toolchain carries.
    `.swiftlint.yml`. Its `excluded` paths stay excluded; its `included` list does not narrow the tracked files. A
    repo with none skips the step and downloads nothing.
 2. **One version, pinned here by checksum**, SwiftLint 0.65.1 from its GitHub release: the static build on Linux,
-   the portable build on macOS. A repo that runs SwiftLint itself pins the same version.
+   the portable build on macOS. The `swiftlint` composite action holds the pin. The lint job and the `xcode` action
+   install through `swiftlint@v1` once `v1` has it, and until then a test fails if their copies drift from it. A
+   repo that runs SwiftLint itself pins the same version.
 3. **Warnings fail.** `--strict` makes a warning an error, so a repo's config decides what is enforced and nothing
    lingers as noise.
 4. **Layout stays with the repo.** swift-format ships inside Xcode's toolchain, which a Linux lint job lacks, so

@@ -7,6 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
+| [`xcode`](xcode/action.yml), [`fastlane`](fastlane/action.yml), [`apple-signing`](apple-signing/action.yml), [`xcresult`](xcresult/action.yml) | Composite actions for an Apple app on a self-hosted Mac: setup's uv and just with pinned XcodeGen and SwiftLint, fastlane's gems, CI signing, and the test result summary ([ADR 0012](docs/adr/0012-shared-apple-app-actions.md)) |
 | [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ADR checks, and one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)), actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), and ty 1.0 when the repo configures ty; its `changed` output says whether a PR touched `changed-files` ([ADR 0010](docs/adr/0010-the-lint-job-says-which-paths-changed.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
 
@@ -82,6 +83,35 @@ A job that needs services, artifacts or secrets stays in the repo and uses the a
       - uses: actions/checkout@v6
       - uses: claytonjroberts/ci/setup@v1
       - run: just test
+```
+
+An Apple app's jobs are its own, on its own Mac runner. Each uses the actions it needs:
+
+```yaml
+    steps:
+      - uses: actions/checkout@v6
+      - uses: claytonjroberts/ci/xcode@v1
+        with:
+          packages: build/DerivedData/SourcePackages # optional cache of Swift package checkouts
+          packages-key: ${{ hashFiles('project.yml') }}
+      - run: just lint && just test-app
+      - uses: claytonjroberts/ci/xcresult@v1 # prints the summary; uploads the bundle when a test failed
+        if: ${{ !cancelled() }}
+
+# A release job adds fastlane (with BUNDLE_GEMFILE set) and signing around `just archive` / `just upload`:
+      - uses: claytonjroberts/ci/fastlane@v1
+      - uses: claytonjroberts/ci/apple-signing@v1 # exports ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID
+        with:
+          asc-key-id: ${{ secrets.ASC_KEY_ID }}
+          asc-issuer-id: ${{ secrets.ASC_ISSUER_ID }}
+          asc-key-p8: ${{ secrets.ASC_KEY_P8 }}
+          dist-cert-p12: ${{ secrets.DIST_CERT_P12 }}
+          dist-cert-password: ${{ secrets.DIST_CERT_PASSWORD }}
+      # ... archive and upload ...
+      - uses: claytonjroberts/ci/apple-signing@v1
+        if: always()
+        with:
+          remove: "true"
 ```
 
 ## Releasing

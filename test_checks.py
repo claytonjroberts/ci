@@ -349,6 +349,17 @@ class Checks(unittest.TestCase):
             with self.subTest(job=job):
                 self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
 
+    def test_swiftlint_pins_agree(self) -> None:
+        # shortcut: three copies until v1 carries swiftlint/; then both point at swiftlint@v1 and this test goes.
+        pin = Path("swiftlint/action.yml").read_text()
+        (version,) = re.findall(r"VERSION: (\S+)", pin)
+        sums = re.findall(r"sum=([0-9a-f]{64})", pin)
+        assert f"VERSION: {version}" in WORKFLOW
+        assert sums == re.findall(r"sum=([0-9a-f]{64})", WORKFLOW)
+        xcode = Path("xcode/action.yml").read_text()
+        assert f"swiftlint-{version} " in xcode and f"download/{version}/" in xcode
+        assert sums[-1] in xcode
+
 
 if __name__ == "__main__":
     unittest.main()

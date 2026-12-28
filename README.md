@@ -7,6 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
+| [`swiftlint`](swiftlint/action.yml) | Composite action: the one SwiftLint pin, put on PATH on Linux or macOS ([ADR 0013](docs/adr/0013-swiftlint-every-swift-file.md)) |
 | [`xcode`](xcode/action.yml), [`fastlane`](fastlane/action.yml), [`apple-signing`](apple-signing/action.yml), [`xcresult`](xcresult/action.yml) | Composite actions for an Apple app on a self-hosted Mac: setup's uv and just with pinned XcodeGen and SwiftLint, fastlane's gems, CI signing, and the test result summary ([ADR 0012](docs/adr/0012-shared-apple-app-actions.md)) |
 | [`.github/workflows/checks.yml`](.github/workflows/checks.yml) | Reusable workflow: one job per command, the shared ADR checks, and one `lint` job ([ADR 0009](docs/adr/0009-one-lint-job.md)) with the shared ruff rules ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)), actionlint, shellcheck ([ADR 0007](docs/adr/0007-shellcheck-every-shell-script.md)), Prettier ([ADR 0008](docs/adr/0008-prettier-every-web-file.md)), SwiftLint ([ADR 0013](docs/adr/0013-swiftlint-every-swift-file.md)), and ty 1.0 when the repo configures ty; its `changed` output says whether a PR touched `changed-files` ([ADR 0010](docs/adr/0010-the-lint-job-says-which-paths-changed.md)) |
 | [`.github/workflows/showcase.yml`](.github/workflows/showcase.yml) | Reusable workflow: run a product's screenshot command, then PR the shots into the portfolio site ([ADR 0004](docs/adr/0004-showcase-shots-by-site-pr.md)) |
@@ -33,7 +34,7 @@ To turn on the ty check, add `[tool.ty]` to `pyproject.toml` (or a `ty.toml`) on
 passes ([ADR 0003](docs/adr/0003-ty-check-opt-in-by-config.md)).
 
 The lint job's `shellcheck` and `prettier` steps run `shellcheck-py==0.12.0.1` and `prettier@3.9.10` over every tracked
-script and css/html/js/ts/vue file, and `swiftlint` runs SwiftLint 0.65.1 over every tracked .swift file with the repo's `.swiftlint.yml` files. A repo that runs any of them in its own recipe pins the same version, and keeps its
+script and css/html/js/ts/vue file, and `swiftlint` runs the SwiftLint that the `swiftlint` action pins (0.65.1) over every tracked .swift file with the repo's `.swiftlint.yml` files. A repo that runs any of them in its own recipe pins the same version, and keeps its
 Prettier config and `.prettierignore` at the root, where a run from there finds them.
 
 A repo that runs its checks itself, using only `setup`, still gets the shared checks by calling `checks.yml` with no commands:

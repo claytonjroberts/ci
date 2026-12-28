@@ -1,0 +1,87 @@
+# Publish a cask to a Homebrew tap (ADR 0014).
+name: Homebrew tap
+description: >-
+  Mint a GitHub App token for the tap, optionally publish files as a release of the tap repo, and commit a rendered
+  cask to its Casks/. A re-run of a published version changes nothing.
+
+inputs:
+  app-id:
+    description: The GitHub App installed on the tap with Contents read and write.
+    required: true
+  private-key:
+    description: That app's private key.
+    required: true
+  tap:
+    description: The tap repo, owner/homebrew-name.
+    required: true
+  cask:
+    description: The rendered cask file; it lands at Casks/<its file name>.
+    required: true
+  version:
+    description: Named in the commit message, and the release's tag as v<version>.
+    required: true
+  release-files:
+    description: Files to publish as the tap repo's release v<version>, one per line; empty publishes none.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: names
+      shell: bash
+      env:
+        TAP: ${{ inputs.tap }}
+      run: |
+        echo "owner=${TAP%%/*}" >>"$GITHUB_OUTPUT"
+        echo "repo=${TAP#*/}" >>"$GITHUB_OUTPUT"
+
+    - id: token
+      uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ steps.names.outputs.owner }}
+        repositories: ${{ steps.names.outputs.repo }}
+
+    - if: inputs.release-files != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        TAP: ${{ inputs.tap }}
+        TAG: v${{ inputs.version }}
+        FILES: ${{ inputs.release-files }}
+      run: |
+        set -euo pipefail
+        files=()
+        while read -r f; do [ -n "$f" ] && files+=("$f"); done <<<"$FILES"
+        if gh release view "$TAG" --repo "$TAP" >/dev/null 2>&1; then
+          gh release upload "$TAG" "${files[@]}" --repo "$TAP" --clobber
+        else
+          gh release create "$TAG" "${files[@]}" --repo "$TAP" --title "$TAG" --notes ""
+        fi
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.tap }}
+        token: ${{ steps.token.outputs.token }}
+        path: .homebrew-tap
+
+    - shell: bash
+      env:
+        CASK: ${{ inputs.cask }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        name="$(basename "$CASK")"
+        mkdir -p .homebrew-tap/Casks
+        cp "$CASK" ".homebrew-tap/Casks/$name"
+        cd .homebrew-tap
+        git add -- "Casks/$name"
+        if git diff --cached --quiet; then
+          echo "The tap already has this cask."
+          exit 0
+        fi
+        git -c user.name="github-actions[bot]" \
+          -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+          commit -m "${name%.rb} $VERSION"
+        git push

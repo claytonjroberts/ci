@@ -326,6 +326,72 @@ class Checks(unittest.TestCase):
             skipped=("a.swiftinterface",),
         )
 
+    def ruff(self, names: dict[str, str]) -> str:
+        """The ruff step's config errors over a repo of `names`; it fails on any, and runs ruff either way."""
+        with self.fixture(names) as (root, env):
+            result = subprocess.run(
+                ["/bin/bash", "-eo", "pipefail", "-c", step_script("ruff")],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert b"ruff@" in (root / "args").read_bytes()
+            assert bool(result.returncode) == ("::error::" in result.stdout), result
+            return result.stdout
+
+    def test_ruff_config_conforms(self) -> None:
+        assert not self.ruff(
+            {
+                "pyproject.toml": "[project]\nname = 'x'\n",
+                "ruff.toml": textwrap.dedent("""
+                    line-length = 100
+                    [lint.pylint]
+                    max-args = 4
+                    [lint.per-file-ignores]
+                    "tests/test_api.py" = ["PLR0913"]
+                    "**" = ["E501", "S101"]
+                    "tests/**" = ["D100"]
+                    "**/conftest.py" = ["ANN"]
+                """),
+            }
+        )
+
+    def test_ruff_config_loosening_a_shared_rule_fails(self) -> None:
+        for names, key in (
+            (
+                {"pyproject.toml": "[tool.ruff.lint.pylint]\nmax-args = 8\n"},
+                "pyproject.toml: tool.ruff.lint.pylint.max-args = 8",
+            ),
+            (
+                {"ruff.toml": "[mccabe]\nmax-complexity = 20\n"},
+                "ruff.toml: mccabe.max-complexity = 20",
+            ),
+            (
+                {"api/.ruff.toml": '[lint.per-file-ignores]\n"**" = ["E501", "S"]\n'},
+                'api/.ruff.toml: lint.per-file-ignores "**" lifts S ',
+            ),
+            (
+                {"ruff.toml": '[lint.extend-per-file-ignores]\n"*" = ["ALL"]\n'},
+                '"*" lifts ALL ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"src/**/*.py" = ["PLR0913"]\n'},
+                'per-file-ignores "src/**/*.py" lifts PLR0913 ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"tests/" = ["B"]\n'},
+                '"tests/" lifts B ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"**/{a,b}/*" = ["D2"]\n'},
+                '"**/{a,b}/*" lifts D2 ',
+            ),
+        ):
+            with self.subTest(key=key):
+                assert key in self.ruff(names)
+
     def test_changed_files(self) -> None:
         assert (
             self.changed("pull_request", ("web/a.ts", "README.md")) == "changed=true\n"

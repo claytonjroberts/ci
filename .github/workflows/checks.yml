@@ -138,6 +138,7 @@ jobs:
 
       # One shared rule list over the caller's Python, on top of the caller's own ruff config (ADR 0005).
       - name: ruff
+        id: ruff
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -176,9 +177,86 @@ jobs:
             TRY003          # a message at the raise is fine
           )
           IFS=,
+          # A repo conforms to the shared rules rather than loosening them in its config (ADR 0005). Ruff still runs after
+          # a failure here, so one run shows both.
+          config=0
+          uv run --no-project --python 3.13 python -I - "${rules[*]}" "${ignored[*]}" <<'PYTHON' || config=$?
+          import subprocess
+          import sys
+          import tomllib
+
+          # Ruff's defaults for the settings behind the shared PLR09xx and C901 rules.
+          DEFAULTS = {
+              ("pylint", "max-args"): 5,
+              ("pylint", "max-positional-args"): 5,
+              ("pylint", "max-branches"): 12,
+              ("pylint", "max-returns"): 6,
+              ("pylint", "max-statements"): 50,
+              ("mccabe", "max-complexity"): 10,
+          }
+          shared, ignored = (arg.split(",") for arg in sys.argv[1:3])
+
+
+          def split(code: str) -> tuple[str, str]:
+              """A code's linter letters and its number, `PLR0913` to `("PLR", "0913")`."""
+              number = code.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+              return code.removesuffix(number), number
+
+
+          def overlaps(code: str, rule: str) -> bool:
+              """Whether `code` and the shared selector `rule` cover a rule in common: `ARG001` doesn't overlap `A`."""
+              (code_linter, code_number), (rule_linter, rule_number) = split(code), split(rule)
+              # Pylint's selector `PL` is the only one whose codes carry more letters (PLC, PLE, PLR, PLW).
+              same = code_linter == rule_linter or (rule_linter == "PL" and code_linter.startswith("PL"))
+              return same and (code_number.startswith(rule_number) or rule_number.startswith(code_number))
+
+
+          def lifts(code: str) -> bool:
+              """Whether ignoring `code` turns off a rule the shared list selects and doesn't ignore."""
+              selected = code == "ALL" or any(overlaps(code, rule) for rule in shared)
+              return selected and not any(code.startswith(rule) for rule in ignored)
+
+
+          def broad(pattern: str) -> bool:
+              """Whether `pattern` reaches past named files: a directory, or a glob over file names."""
+              last = pattern.rpartition("/")[2]
+              return not last or any(char in last for char in "*?[{")
+
+
+          errors = []
+          for path in subprocess.check_output(["git", "ls-files", "-z"], text=True).split("\0"):
+              name = path.rpartition("/")[2]
+              if name not in {"pyproject.toml", "ruff.toml", ".ruff.toml"}:
+                  continue
+              try:
+                  with open(path, "rb") as source:
+                      config = tomllib.load(source)
+              except tomllib.TOMLDecodeError as error:
+                  # A fixture or template ruff never reads; ruff itself fails on one it does.
+                  print(f"::warning::{path} isn't TOML ({error}), so its ruff settings went unchecked")
+                  continue
+              base = ""
+              if name == "pyproject.toml":
+                  config, base = config.get("tool", {}).get("ruff", {}), "tool.ruff."
+              # Ruff still reads the pre-`lint` top-level spellings.
+              for prefix, section in ((base, config), (f"{base}lint.", config.get("lint", {}))):
+                  for (plugin, setting), default in DEFAULTS.items():
+                      value = section.get(plugin, {}).get(setting)
+                      if value is not None and value > default:
+                          errors.append(f"{path}: {prefix}{plugin}.{setting} = {value} is above ruff's default {default}")
+                  for table in ("per-file-ignores", "extend-per-file-ignores"):
+                      for pattern, codes in section.get(table, {}).items():
+                          lifted = [code for code in codes if lifts(code)]
+                          if lifted and broad(pattern):
+                              errors.append(f'{path}: {prefix}{table} "{pattern}" lifts {", ".join(lifted)} beyond one named file')
+          for error in errors:
+              print(f"::error::{error}; fix the code instead (ADR 0005)")
+          sys.exit(bool(errors))
+          PYTHON
           # A caller's `fix = true` would repair this checkout and pass.
           uvx ruff@0.17.7 check --no-fix --no-fix-only --output-format github \
             --extend-select "${rules[*]}" --ignore "${ignored[*]}"
+          exit "$config"
 
       - name: actionlint
         if: ${{ !cancelled() && inputs.actionlint }}

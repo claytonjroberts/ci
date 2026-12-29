@@ -1,6 +1,6 @@
 # ADR 0015: v1 tracks the latest green main
 
-**Status:** Proposed — 2026-12-28
+**Status:** Accepted — 2026-12-28
 **Deciders:** Clayton
 **Related:** `.github/workflows/ci.yml`, `README.md`, [ADR 0001](0001-shared-setup-and-checks.md),
 [ADR 0005](0005-ruff-shared-rules.md), issue #27

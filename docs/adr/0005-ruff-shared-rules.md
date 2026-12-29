@@ -27,7 +27,8 @@ list of rules, including in the repos that use only the `setup` action (shnipper
    the style doc changes. A `per-file-ignores` entry or `# noqa` is for one named place, with its reason. The
    lint job's ruff step fails a ruff config that raises `max-args`, `max-positional-args`, `max-branches`,
    `max-returns`, `max-statements` or `max-complexity` above ruff's defaults, or whose `per-file-ignores` lifts a
-   shared rule from the whole repo or a whole directory (`"**"`, `"*"`, `"tests/**"`). A repo with thousands of
+   shared rule from a directory or a glob over file names (`"**"`, `"tests/"`, `"src/pkg/**"`, `"**/test_*.py"`)
+   rather than named files. A repo with thousands of
    findings fixes them first and adopts `checks.yml` last.
 
 Left out: `D` beyond the layout rules `D205` and `D209`, `DOC`, `CPY` (document only what code can't say), `COM` (conflicts with the formatter), `ARG`

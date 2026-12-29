@@ -55,7 +55,7 @@ The repo's own ruff config still applies and can add rules, except those the lin
 `ignore` can't lift a shared one. A repo adopting the shared rules conforms to them: it fixes its code, and changes its
 own style doc where that disagrees ([ADR 0005](docs/adr/0005-ruff-shared-rules.md)). Exempt one named file with
 `per-file-ignores`, or one line with `# noqa: CODE`, and give the reason. The ruff step fails a config that raises
-the pylint or mccabe limits above ruff's defaults, or that lifts a shared rule from the whole repo or a whole directory.
+the pylint or mccabe limits above ruff's defaults, or that lifts a shared rule from a directory or a file-name glob.
 
 A repo's own `ruff check` doesn't know these rules, so it can pass where CI fails. Select the same families in the
 repo's config to see them locally; that also keeps its own `RUF100` from calling a `noqa` for one of them unused.

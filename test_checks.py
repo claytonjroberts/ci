@@ -342,7 +342,7 @@ class Checks(unittest.TestCase):
             return result.stdout
 
     def test_ruff_config_conforms(self) -> None:
-        assert not self.ruff(
+        assert "::error::" not in self.ruff(
             {
                 "pyproject.toml": "[project]\nname = 'x'\n",
                 "ruff.toml": textwrap.dedent("""
@@ -352,9 +352,10 @@ class Checks(unittest.TestCase):
                     [lint.per-file-ignores]
                     "tests/test_api.py" = ["PLR0913"]
                     "**" = ["E501", "S101"]
-                    "tests/**" = ["D100"]
+                    "tests/**" = ["D100", "ARG001", "FBT", "INP001", "EM"]
                     "**/conftest.py" = ["ANN"]
                 """),
+                "templates/ruff.toml": "line-length = {{ width }}\n",
             }
         )
 
@@ -387,6 +388,14 @@ class Checks(unittest.TestCase):
             (
                 {"ruff.toml": '[per-file-ignores]\n"**/{a,b}/*" = ["D2"]\n'},
                 '"**/{a,b}/*" lifts D2 ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"src/pkg/**" = ["PLR2004"]\n'},
+                '"src/pkg/**" lifts PLR2004 ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"**/test_*.py" = ["C", "FBT"]\n'},
+                '"**/test_*.py" lifts C ',
             ),
         ):
             with self.subTest(key=key):

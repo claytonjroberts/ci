@@ -1,11 +1,14 @@
 """Exercise the actual workflow scripts with local stand-ins for the linters."""
 
+import contextlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import textwrap
 import unittest
+from collections.abc import Generator
 from pathlib import Path
 from typing import ClassVar, Literal
 from unittest import mock
@@ -23,19 +26,14 @@ def step_script(step_id: str) -> str:
 
 
 class Checks(unittest.TestCase):
-    def run_job(
+    @contextlib.contextmanager
+    def fixture(
         self,
-        job: str,
         names: dict[str, str],
-        *,
         fails: Literal["discovery", "lint"] | None = None,
         links: tuple[str, ...] = (),
-        skipped: tuple[str, ...] = (),
-    ) -> None:
-        """Run the check's step scripts, with `fails` breaking discovery or the linter.
-
-        `links` are indexed as symlinks checked out as plain files.
-        """
+    ) -> Generator[tuple[Path, dict[str, str]]]:
+        """A repo of `names` with stub linters first on PATH, and the env to run steps in; `fails` as in `run_job`."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             # Run from a git hook, an inherited GIT_INDEX_FILE would point fixtures at the caller's index.
@@ -72,7 +70,7 @@ class Checks(unittest.TestCase):
                         env=env,
                         check=True,
                     )
-            for tool in ("uvx", "npx"):
+            for tool in ("uvx", "npx", "swiftlint"):
                 stub = root / tool
                 stub.write_text(
                     '#!/bin/bash\nprintf "%s\\0" "$#" "$@" >> args\nexit "$STUB_EXIT"\n'
@@ -82,6 +80,22 @@ class Checks(unittest.TestCase):
             output.touch()
             env["GITHUB_OUTPUT"] = str(output)
             env["RUNNER_TEMP"] = directory
+            yield root, env
+
+    def run_job(
+        self,
+        job: str,
+        names: dict[str, str],
+        *,
+        fails: Literal["discovery", "lint"] | None = None,
+        links: tuple[str, ...] = (),
+        skipped: tuple[str, ...] = (),
+    ) -> None:
+        """Run the check's step scripts, with `fails` breaking discovery or the linter.
+
+        `links` are indexed as symlinks checked out as plain files.
+        """
+        with self.fixture(names, fails, links) as (root, env):
             result = self.run_steps(job, root, env)
             if fails:
                 assert result.returncode != 0
@@ -131,6 +145,7 @@ class Checks(unittest.TestCase):
     steps: ClassVar[dict[str, tuple[str, ...]]] = {
         "shellcheck": ("shellcheck",),
         "prettier": ("web-files", "prettier"),
+        "swiftlint": ("swift-files", "swiftlint"),
     }
 
     prefix: ClassVar[dict[str, list[bytes]]] = {
@@ -152,6 +167,14 @@ class Checks(unittest.TestCase):
             b".prettierignore",
             b"--with-node-modules",
         ],
+        "swiftlint": [
+            b"lint",
+            b"--strict",
+            b"--quiet",
+            b"--force-exclude",
+            b"--reporter",
+            b"github-actions-logging",
+        ],
     }
 
     def test_empty_and_failed_discovery(self) -> None:
@@ -163,7 +186,11 @@ class Checks(unittest.TestCase):
                 self.run_job(job, {"README.md": "text"}, skipped=("README.md",))
 
     def test_failed_lint_fails_the_job(self) -> None:
-        for job, name in (("shellcheck", "a.sh"), ("prettier", "a.js")):
+        for job, name in (
+            ("shellcheck", "a.sh"),
+            ("prettier", "a.js"),
+            ("swiftlint", "a.swift"),
+        ):
             with self.subTest(job=job):
                 self.run_job(job, {name: ""}, fails="lint")
 
@@ -214,7 +241,11 @@ class Checks(unittest.TestCase):
         )
 
     def test_symlinks_checked_out_as_files(self) -> None:
-        for job, name in (("shellcheck", "link.sh"), ("prettier", "link.js")):
+        for job, name in (
+            ("shellcheck", "link.sh"),
+            ("prettier", "link.js"),
+            ("swiftlint", "link.swift"),
+        ):
             with self.subTest(job=job):
                 self.run_job(
                     job, {name: "target", "real" + name[4:]: ""}, links=(name,)
@@ -288,6 +319,88 @@ class Checks(unittest.TestCase):
             written = output.read_text() if output.exists() else ""
             return f"failed {written}" if result.returncode else written
 
+    def test_swift_paths(self) -> None:
+        self.run_job(
+            "swiftlint",
+            {"apple/App/A.swift": "", "Package.swift": "", "a.swiftinterface": ""},
+            skipped=("a.swiftinterface",),
+        )
+
+    def ruff(self, names: dict[str, str]) -> str:
+        """The ruff step's config errors over a repo of `names`; it fails on any, and runs ruff either way."""
+        with self.fixture(names) as (root, env):
+            result = subprocess.run(
+                ["/bin/bash", "-eo", "pipefail", "-c", step_script("ruff")],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert b"ruff@" in (root / "args").read_bytes()
+            assert bool(result.returncode) == ("::error::" in result.stdout), result
+            return result.stdout
+
+    def test_ruff_config_conforms(self) -> None:
+        assert "::error::" not in self.ruff(
+            {
+                "pyproject.toml": "[project]\nname = 'x'\n",
+                "ruff.toml": textwrap.dedent("""
+                    line-length = 100
+                    [lint.pylint]
+                    max-args = 4
+                    [lint.per-file-ignores]
+                    "tests/test_api.py" = ["PLR0913"]
+                    "**" = ["E501", "S101"]
+                    "tests/**" = ["D100", "ARG001", "FBT", "INP001", "EM"]
+                    "**/conftest.py" = ["ANN"]
+                """),
+                "templates/ruff.toml": "line-length = {{ width }}\n",
+            }
+        )
+
+    def test_ruff_config_loosening_a_shared_rule_fails(self) -> None:
+        for names, key in (
+            (
+                {"pyproject.toml": "[tool.ruff.lint.pylint]\nmax-args = 8\n"},
+                "pyproject.toml: tool.ruff.lint.pylint.max-args = 8",
+            ),
+            (
+                {"ruff.toml": "[mccabe]\nmax-complexity = 20\n"},
+                "ruff.toml: mccabe.max-complexity = 20",
+            ),
+            (
+                {"api/.ruff.toml": '[lint.per-file-ignores]\n"**" = ["E501", "S"]\n'},
+                'api/.ruff.toml: lint.per-file-ignores "**" lifts S ',
+            ),
+            (
+                {"ruff.toml": '[lint.extend-per-file-ignores]\n"*" = ["ALL"]\n'},
+                '"*" lifts ALL ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"src/**/*.py" = ["PLR0913"]\n'},
+                'per-file-ignores "src/**/*.py" lifts PLR0913 ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"tests/" = ["B"]\n'},
+                '"tests/" lifts B ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"**/{a,b}/*" = ["D2"]\n'},
+                '"**/{a,b}/*" lifts D2 ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"src/pkg/**" = ["PLR2004"]\n'},
+                '"src/pkg/**" lifts PLR2004 ',
+            ),
+            (
+                {"ruff.toml": '[per-file-ignores]\n"**/test_*.py" = ["C", "FBT"]\n'},
+                '"**/test_*.py" lifts C ',
+            ),
+        ):
+            with self.subTest(key=key):
+                assert key in self.ruff(names)
+
     def test_changed_files(self) -> None:
         assert (
             self.changed("pull_request", ("web/a.ts", "README.md")) == "changed=true\n"
@@ -316,9 +429,153 @@ class Checks(unittest.TestCase):
         assert self.changed("pull_request", ("web/a.ts",), pattern="(") == "failed "
 
     def test_batches_fit_windows_command_line(self) -> None:
-        for job, suffix in (("shellcheck", ".sh"), ("prettier", ".js")):
+        for job, suffix in (
+            ("shellcheck", ".sh"),
+            ("prettier", ".js"),
+            ("swiftlint", ".swift"),
+        ):
             with self.subTest(job=job):
                 self.run_job(job, {f"{n:03}{'x' * 60}{suffix}": "" for n in range(200)})
+
+    @unittest.skipUnless(
+        shutil.which("swiftlint") or os.environ.get("CI"), "no swiftlint"
+    )
+    def test_real_swiftlint(self) -> None:
+        pin = Path("swiftlint/action.yml").read_text()
+        (version,) = re.findall(r"VERSION: (\S+)", pin)
+        installed = subprocess.check_output(["swiftlint", "version"], text=True)
+        assert installed.strip() == version
+
+        def lint(names: dict[str, str]) -> subprocess.CompletedProcess[bytes]:
+            with self.fixture(names) as (root, env):
+                (root / "swiftlint").unlink()
+                return self.run_steps("swiftlint", root, env)
+
+        good = {"Good.swift": "let value = 1\n"}
+        result = lint(good)
+        assert result.returncode == 0, result.stderr
+        assert lint({"Bad.swift": "let x = 1\n"}).returncode
+        # The config's `excluded` can leave a batch, or every file, with nothing to lint.
+        vendor = {
+            ".swiftlint.yml": "excluded:\n  - Vendor\n",
+            "Vendor/V.swift": "let x = 1\n",
+        }
+        result = lint(vendor)
+        assert result.returncode == 0, result.stderr
+        assert lint({".swiftlint.yml": "excluded: [\n", **good}).returncode
+
+
+CI = Path(".github/workflows/ci.yml").read_text()
+MOVE_V1 = CI.split("\n  move-v1:\n")[1]
+
+
+class MoveV1(unittest.TestCase):
+    def test_needs_every_other_job(self) -> None:
+        jobs = set(re.findall(r"^  ([\w-]+):$", CI.split("\njobs:\n")[1], re.MULTILINE))
+        (needs,) = re.findall(r"^    needs: \[(.*)\]$", MOVE_V1, re.MULTILINE)
+        assert set(needs.split(", ")) == jobs - {"move-v1"}
+
+    def setUp(self) -> None:
+        """A clone with commits a, b and c, whose origin has main and v1 at c and whose own v1 is still at a."""
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(directory)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env |= {
+            "GIT_CEILING_DIRECTORIES": directory,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@t",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@t",
+        }
+        subprocess.run(
+            ["git", "init", "-q", "--bare", self.root / "origin"],
+            env=self.env,
+            check=True,
+        )
+        subprocess.run(
+            ["git", "init", "-q", self.root / "work"], env=self.env, check=True
+        )
+        self.git("remote", "add", "origin", str(self.root / "origin"))
+        self.a, self.b, self.c = (
+            self.git("commit", "-q", "--allow-empty", "-m", m)
+            or self.git("rev-parse", "HEAD")
+            for m in "abc"
+        )
+        self.git(
+            "push",
+            "-q",
+            "origin",
+            f"{self.c}:refs/heads/main",
+            f"{self.c}:refs/tags/v1",
+        )
+        self.git("tag", "v1", self.a)
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.root / "work",
+            env=self.env,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def move(
+        self, sha: str, stale_first_fetch: bool = False
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the job's step for `sha`; `stale_first_fetch` makes its first fetch a no-op, as if v1 moved after it."""
+        env = self.env | {"GITHUB_SHA": sha}
+        if stale_first_fetch:
+            stub = self.root / "bin" / "git"
+            stub.parent.mkdir(exist_ok=True)
+            marker = self.root / "fetched"
+            stub.write_text(
+                f'#!/bin/sh\nif [ "$1" = fetch ] && [ ! -e {marker} ]; then : > {marker}; exit 0; fi\n'
+                f'exec {shutil.which("git")} "$@"\n'
+            )
+            stub.chmod(0o755)
+            env["PATH"] = f"{stub.parent}:{env['PATH']}"
+        script = textwrap.dedent(MOVE_V1.split("        run: |\n")[1])
+        return subprocess.run(
+            ["bash", "-c", script],
+            check=False,
+            cwd=self.root / "work",
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def v1(self) -> str:
+        return self.git("ls-remote", "origin", "refs/tags/v1").split()[0]
+
+    def test_never_moves_back(self) -> None:
+        for stale in (False, True):
+            with self.subTest(stale_first_fetch=stale):
+                self.git("tag", "-f", "v1", self.a)
+                result = self.move(self.b, stale_first_fetch=stale)
+                assert result.returncode == 0, result.stderr
+                assert self.v1() == self.c
+                # The lease refused the push from the stale read, and the retry saw v1 at c.
+                assert ("stale info" in result.stdout + result.stderr) == stale
+
+    def test_moves_forward(self) -> None:
+        self.git("push", "-q", "--force", "origin", f"{self.a}:refs/tags/v1")
+        result = self.move(self.b)
+        assert result.returncode == 0, result.stderr
+        assert self.v1() == self.b
+
+    def test_stops_on_a_refusal(self) -> None:
+        """A refusal other than the lease, such as a token's missing permission, fails at once with the manual move."""
+        self.git("push", "-q", "--force", "origin", f"{self.a}:refs/tags/v1")
+        tries = self.root / "tries"
+        hook = self.root / "origin" / "hooks" / "pre-receive"
+        hook.write_text(f"#!/bin/sh\necho x >> {tries}\nexit 1\n")
+        hook.chmod(0o755)
+        result = self.move(self.b)
+        assert result.returncode
+        assert tries.read_text().count("x") == 1
+        assert f"git tag -f v1 {self.b} && git push -f origin v1" in result.stdout
 
 
 if __name__ == "__main__":

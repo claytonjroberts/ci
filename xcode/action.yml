@@ -1,0 +1,58 @@
+# One Apple toolchain for every app repo, in place of each repo's own (ADR 0012).
+name: Xcode
+description: For an app built with the runner's selected Xcode - setup's uv and just, pinned XcodeGen and SwiftLint, and an optional Swift package cache.
+
+inputs:
+  packages:
+    description: Swift package checkout directories to cache between runs (actions/cache `path`); empty caches nothing.
+    default: ""
+  packages-key:
+    description: What invalidates that cache, e.g. `hashFiles('project.yml')`.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # setup-uv's post step saves a cache directory that a repo without Python never creates.
+    - uses: claytonjroberts/ci/setup@v1
+      with:
+        sync: mkdir -p "$UV_CACHE_DIR"
+
+    # Each pinned to a release and its checksum: bump the version and sha256 together.
+    - name: Install XcodeGen
+      shell: bash
+      run: |
+        set -euo pipefail
+        tools="$HOME/.cache/ci-xcode-tools"
+        install() { # name, release URL, sha256, bin dir inside the archive
+          local dir="$tools/$1"
+          if [ ! -d "$dir" ]; then
+            local tmp
+            tmp=$(mktemp -d)
+            curl -fsSL "$2" -o "$tmp/archive.zip"
+            echo "$3  $tmp/archive.zip" | shasum -a 256 -c -
+            mkdir -p "$tools"
+            unzip -q "$tmp/archive.zip" -d "$tmp/out"
+            mv "$tmp/out" "$dir"
+          fi
+          echo "$dir/$4" >>"$GITHUB_PATH"
+        }
+        install xcodegen-2.49.0 \
+          https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip \
+          ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53 xcodegen/bin
+
+    - uses: claytonjroberts/ci/swiftlint@v1
+
+    - name: Versions
+      shell: bash
+      run: |
+        xcodebuild -version
+        xcodegen --version
+        swiftlint version
+
+    - if: inputs.packages != ''
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ inputs.packages }}
+        key: spm-${{ runner.os }}-${{ inputs.packages-key }}
+        restore-keys: spm-${{ runner.os }}-

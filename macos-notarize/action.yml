@@ -1,0 +1,37 @@
+# Developer ID distribution of a macOS app outside the App Store (ADR 0014).
+name: macOS notarize
+description: >-
+  Sign a built .app with a Developer ID identity, the hardened runtime and a secure timestamp, notarize it, staple
+  the ticket and zip it. Run after apple-signing, whose keychain holds the identity and whose ASC_KEY_PATH,
+  ASC_KEY_ID and ASC_ISSUER_ID notarytool reads.
+
+inputs:
+  app:
+    description: Path to the built .app.
+    required: true
+  zip:
+    description: Path of the zip to write.
+    required: true
+  entitlements:
+    description: Entitlements plist to sign with; empty signs with none.
+    default: ""
+  identity:
+    description: codesign identity, e.g. "Developer ID Application" or the full name with its team.
+    default: Developer ID Application
+
+outputs:
+  sha256:
+    description: The zip's SHA-256, for a Homebrew cask.
+    value: ${{ steps.notarize.outputs.sha256 }}
+
+runs:
+  using: composite
+  steps:
+    - id: notarize
+      shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        ZIP: ${{ inputs.zip }}
+        ENTITLEMENTS: ${{ inputs.entitlements }}
+        IDENTITY: ${{ inputs.identity }}
+      run: '"$GITHUB_ACTION_PATH/notarize.sh"'

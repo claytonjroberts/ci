@@ -28,7 +28,7 @@ linter here, on in every repo that calls `checks.yml`.
 
 **Positive:** a shell defect fails CI in every repo, at one version that changes only in a PR here.
 
-**Negative / risks:** `v1` can't move until every caller of `checks.yml@v1` passes shellcheck. A repo that runs
+**Negative / risks:** `v1` can't move until every caller of `checks.yml@v1` passes shellcheck. [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge. A repo that runs
 shellcheck locally must pin the same version, or the two disagree on a new release's rules.
 
 ## Alternatives considered

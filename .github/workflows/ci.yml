@@ -23,9 +23,25 @@ jobs:
       - uses: ./setup
         with:
           sync: ""
+      # test_checks.py runs the lint job's swiftlint step with this real SwiftLint, and checks its version.
+      - if: runner.os != 'Windows'
+        uses: ./swiftlint
       - if: runner.os != 'Windows'
         run: uv run --no-project --python 3.13 python test_checks.py
       - run: just --version && uv --version
+
+  # This commit's Apple app actions (ADR 0012). No bundle, so xcresult reports none; signing needs secrets.
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./xcode
+      - run: just --version && uv --version && xcodegen --version && swiftlint version
+      # This commit's SwiftLint pin; xcode installs the released swiftlint@v1.
+      - uses: ./swiftlint
+      - run: swiftlint version
+      - uses: ./xcresult
 
   # This commit's ADR checker, on throwaway repos and on this repo. The released one is adr@v1.
   adr:
@@ -68,3 +84,38 @@ jobs:
       changed-files: "^setup/"
       # The adr job above runs this commit's checker; the released one is adr@v1.
       adr: false
+
+  # v1 tracks the latest green main (ADR 0015): runs only on a push to main, after every job above passes.
+  move-v1:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [setup, apple, adr, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All history and tags, to compare this commit with where v1 is.
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          set -euo pipefail
+          # No concurrency group: GitHub cancels a pending run when another queues, leaving its commit untagged.
+          # Instead the lease refuses a push that raced another run's, and this run re-reads v1 and tries again.
+          # Any other refusal, such as GITHUB_TOKEN lacking the workflows permission, stops at once.
+          for _ in 1 2 3 4 5; do
+            git fetch -q origin +refs/tags/v1:refs/tags/v1
+            # A slower run for an older commit must not move v1 back past a newer one.
+            if git merge-base --is-ancestor "$GITHUB_SHA" refs/tags/v1; then
+              echo "v1 is already at or past $GITHUB_SHA"
+              exit 0
+            fi
+            if err=$(git push --force-with-lease="refs/tags/v1:$(git rev-parse refs/tags/v1)" origin "$GITHUB_SHA:refs/tags/v1" 2>&1); then
+              exit 0
+            fi
+            echo "$err"
+            [[ $err == *"(stale info)"* ]] || break
+          done
+          echo "::error::Couldn't move v1 to $GITHUB_SHA (push output above). Move it by hand: git tag -f v1 $GITHUB_SHA && git push -f origin v1"
+          exit 1

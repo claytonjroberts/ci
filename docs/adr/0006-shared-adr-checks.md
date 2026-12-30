@@ -47,7 +47,7 @@ uncited records moves into each record as its `**Uncited:**` line, beside the re
 **Positive:** one definition of an ADR's shape across every repo, and a new repo gets the check by calling
 `checks.yml`.
 
-**Negative / risks:** `v1` can't move until every caller's ADRs pass and grant the permission. A rule a single
+**Negative / risks:** `v1` can't move until every caller's ADRs pass and grant the permission. [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge. A rule a single
 repo wants stays in that repo's tests, and must not contradict this one.
 
 ## Alternatives considered

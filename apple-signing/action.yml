@@ -1,0 +1,37 @@
+# One CI signing setup for every app repo (ADR 0012).
+name: Apple signing
+description: >-
+  Install: the App Store Connect API key to a file, and the distribution or Developer ID certificate with Apple's
+  Developer ID intermediate into a throwaway keychain, exporting ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID and
+  SIGNING_KEYCHAIN for later steps. Remove: delete both; run it with
+  `if: always()`.
+
+inputs:
+  remove:
+    description: "true removes what an earlier install left."
+    default: "false"
+  asc-key-id:
+    default: ""
+  asc-issuer-id:
+    default: ""
+  asc-key-p8:
+    description: The .p8 key's text.
+    default: ""
+  dist-cert-p12:
+    description: Base64 of the distribution (or Developer ID Application) certificate's .p12.
+    default: ""
+  dist-cert-password:
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ASC_KEY_ID: ${{ inputs.asc-key-id }}
+        ASC_ISSUER_ID: ${{ inputs.asc-issuer-id }}
+        ASC_KEY_P8: ${{ inputs.asc-key-p8 }}
+        DIST_CERT_P12: ${{ inputs.dist-cert-p12 }}
+        DIST_CERT_PASSWORD: ${{ inputs.dist-cert-password }}
+        STEP: ${{ inputs.remove == 'true' && 'remove' || 'install' }}
+      run: '"$GITHUB_ACTION_PATH/signing.sh" "$STEP"'

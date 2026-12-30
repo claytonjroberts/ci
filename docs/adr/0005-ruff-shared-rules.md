@@ -21,7 +21,15 @@ list of rules, including in the repos that use only the `setup` action (shnipper
    `# noqa` can, so each exemption names its place.
 4. **A rule ignored in the shared list is ignored for everyone**, with its reason beside it.
 5. **One pinned ruff version, here**, so a new release's rules arrive in a PR to this repo.
-6. **`v1` moves only once the repos calling `checks.yml@v1` pass.**
+6. **`v1` moves only once the repos calling `checks.yml@v1` pass.** [ADR 0015](0015-v1-tracks-the-latest-green-main.md) moves this wait to before the merge.
+7. **A repo adopting the list conforms to it.** It fixes its code: splitting functions to meet the default
+   complexity limits, renaming exceptions, rewriting imports and docstrings. Where its own style doc disagrees,
+   the style doc changes. A `per-file-ignores` entry or `# noqa` is for one named place, with its reason. The
+   lint job's ruff step fails a ruff config that raises `max-args`, `max-positional-args`, `max-branches`,
+   `max-returns`, `max-statements` or `max-complexity` above ruff's defaults, or whose `per-file-ignores` lifts a
+   shared rule from a directory or a glob over file names (`"**"`, `"tests/"`, `"src/pkg/**"`, `"**/test_*.py"`)
+   rather than named files. A repo with thousands of
+   findings fixes them first and adopts `checks.yml` last.
 
 Left out: `D` beyond the layout rules `D205` and `D209`, `DOC`, `CPY` (document only what code can't say), `COM` (conflicts with the formatter), `ARG`
 and `TC` (fire on callbacks, fixtures and annotations that pydantic and FastAPI read at run time), `EM`,
@@ -33,7 +41,12 @@ and `TC` (fire on callbacks, fixtures and annotations that pydantic and FastAPI 
 
 **Negative / risks:** a local `ruff check` uses only the repo's own rules, so it can pass where CI fails until
 the repo selects the same families. Until every `v1` caller is clean, nothing else here can be
-released. A `"**"` pattern in `per-file-ignores` still lifts a rule everywhere; review has to catch it.
+released. The config check (decision 7) catches a broad `per-file-ignores` pattern but not a long list of named files
+or a `# noqa` on every line; review still has to catch those.
+
+**Why conform (decision 7):** each adopting repo asked whether to exempt itself (shnipper's 3,283 findings, 141 complexity
+findings and 12 exception names; mechometer's TID252 and D205 against its style doc), and the answer was always to fix
+the code. An exemption in a repo's config weakens the rule there for good and with nobody watching, which defeats one shared list.
 
 ## Alternatives considered
 

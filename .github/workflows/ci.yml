@@ -58,6 +58,23 @@ jobs:
       - run: uvx --python 3.13 pytest -p no:cacheprovider adr
       - uses: ./adr
 
+  # This commit's screenshots check, on fixtures and on this repo's PRs, where nothing matches. The released one is
+  # screenshots@v1.
+  screenshots:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./setup
+        with:
+          sync: ""
+      - run: uvx --python 3.13 pytest -p no:cacheprovider screenshots
+      - uses: ./screenshots
+        with:
+          ui-files: \.(css|scss|vue|tsx|jsx)$
+
   checks:
     uses: ./.github/workflows/checks.yml
     with:
@@ -71,7 +88,7 @@ jobs:
   # v1 tracks the latest green main (ADR 0015): runs only on a push to main, after every job above passes.
   move-v1:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [setup, apple, adr, checks]
+    needs: [setup, apple, adr, screenshots, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

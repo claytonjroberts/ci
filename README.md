@@ -7,6 +7,7 @@ recipes, so a local run and CI can't drift; this repo owns how CI gets the toolc
 |------|------------|
 | [`setup`](setup/action.yml) | Composite action: uv, a pinned just, optional Node + pnpm, then `uv sync --locked` |
 | [`adr`](adr/action.yml) | Composite action: hold `docs/adr` records and the repo's citations of them to one shape ([ADR 0006](docs/adr/0006-shared-adr-checks.md)) |
+| [`screenshots`](screenshots/action.yml) | Composite action: fail a PR that changes UI files without an image or a `no-screenshots: <reason>` line in its body ([ADR 0011](docs/adr/0011-screenshots-in-every-ui-pr.md)) |
 | [`swiftlint`](swiftlint/action.yml) | Composite action: the one SwiftLint pin, put on PATH on Linux or macOS ([ADR 0013](docs/adr/0013-swiftlint-every-swift-file.md)) |
 | [`xcode`](xcode/action.yml), [`fastlane`](fastlane/action.yml), [`apple-signing`](apple-signing/action.yml), [`xcresult`](xcresult/action.yml) | Composite actions for an Apple app on a self-hosted Mac: setup's uv and just with pinned XcodeGen and SwiftLint, fastlane's gems, CI signing, and the test result summary ([ADR 0012](docs/adr/0012-shared-apple-app-actions.md)) |
 | [`macos-notarize`](macos-notarize/action.yml), [`homebrew-tap`](homebrew-tap/action.yml) | Composite actions for a macOS app shipped through Homebrew: Developer ID signing, notarization and stapling after `apple-signing`, then the tap's cask and an optional release in the tap repo ([ADR 0014](docs/adr/0014-shared-macos-notarize-and-homebrew-tap.md)) |
@@ -65,6 +66,29 @@ must set `flake8-quotes.inline-quotes = "single"` to match.
 `checks.yml`'s `adr` job holds `docs/adr/` to the rules in [`adr/check_adrs.py`](adr/check_adrs.py); a repo without
 that folder passes. These replace a repo's own ADR tests. An Accepted record that no code can cite says why on an
 `**Uncited:**` line. A job outside `checks.yml` runs it with `- uses: claytonjroberts/ci/adr@v1` after checkout.
+
+A repo with UI runs the screenshots check in its own workflow, so editing a PR's body re-runs only it. `ui-files`
+is a Python regex searched in each changed path:
+
+```yaml
+name: Screenshots
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: claytonjroberts/ci/screenshots@v1
+        with:
+          ui-files: \.(vue|tsx|jsx|css|scss)$
+```
 
 Showcase shots: the caller's command writes webp or png files into `out-dir`; each lands in `site-dir` by file name.
 

@@ -1,7 +1,7 @@
 name: Checks
 
-# One job per command, each on a fresh checkout with the shared toolchain, the shared ADR checks, and one `lint` job
-# running every other shared check as its own step (ADR 0009): ruff, ty, actionlint, shellcheck, Prettier and SwiftLint.
+# One job per command, each on a fresh checkout with the shared toolchain, and one `lint` job running every shared check
+# as its own step (ADR 0009): the ADR checks, ruff, ty, actionlint, shellcheck, Prettier and SwiftLint.
 # A caller job that `needs` this one fails when any does.
 on:
   workflow_call:
@@ -77,25 +77,15 @@ jobs:
           pnpm-dir: ${{ inputs.pnpm-dir }}
       - run: ${{ matrix.command }}
 
-  # Its own job, not a lint step: GitHub resolves a step's action at job start, even a step its `if:` skips, so a
-  # step would break every run until `v1` carries adr/ (ADR 0009).
-  adr:
-    if: inputs.adr
-    runs-on: ${{ fromJSON(inputs.runs-on) }}
-    timeout-minutes: 5
-    # The caller must grant this too: a called workflow gets no more than its caller.
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: claytonjroberts/ci/adr@v1
-
-  # Every other shared check, one step each so a failure names its check, each run whatever failed before it
-  # (ADR 0009). Each tool is set up only when its step has something to check.
+  # Every shared check, one step each so a failure names its check, each run whatever failed before it (ADR 0009).
+  # Each tool is set up only when its step has something to check.
   lint:
     runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    # The ADRs step reads open PRs. The caller must grant this too: a called workflow gets no more than its caller.
+    permissions:
+      contents: read
+      pull-requests: read
     # Windows runners default to autocrlf, and CRLF checkouts fail ShellCheck and Prettier on clean LF files.
     env:
       GIT_CONFIG_COUNT: 1
@@ -135,6 +125,10 @@ jobs:
           esac
       - if: ${{ !cancelled() }}
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: ADRs
+        if: ${{ !cancelled() && inputs.adr }}
+        uses: claytonjroberts/ci/adr@v1
 
       # One shared rule list over the caller's Python, on top of the caller's own ruff config (ADR 0005).
       - name: ruff

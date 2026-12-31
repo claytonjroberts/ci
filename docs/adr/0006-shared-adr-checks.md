@@ -20,7 +20,7 @@ ADR checks to live here, superseding a repo's own where they clash.
 ### 1. One script, run as an action
 
 `adr/check_adrs.py` holds summoner's rules, standard library only. `adr/action.yml` runs it with uv from its
-own ref, and `checks.yml` runs that action as its `adr` job. A repo without `docs/adr/` passes.
+own ref, and `checks.yml` runs that action as a step of its `lint` job. A repo without `docs/adr/` passes.
 
 | Rule | Where |
 |------|-------|

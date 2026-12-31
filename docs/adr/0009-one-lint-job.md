@@ -23,9 +23,9 @@ name the check that failed.
 
 1. **One `lint` job runs every shared check as its own named step**: ruff, actionlint, shellcheck, Prettier,
    ty and the ADR check. Each step runs whatever failed before it (`!cancelled()`), so one run reports every
-   failing check, and the caller sees which step failed. The `ty` job of ADR 0003 and the ruff, shellcheck and Prettier jobs of
-   ADRs 0005, 0007 and 0008 become these steps; what each checks is unchanged. The job takes the caller's
-   `timeout-minutes`, as the ty job did, since a slow project sync now runs inside it.
+   failing check, and the caller sees which step failed. The `ty` job of ADR 0003 and the ruff, shellcheck and
+   Prettier jobs of ADRs 0005, 0007 and 0008 become these steps; what each checks is unchanged. The job takes the
+   caller's `timeout-minutes`, as the ty job did, since a slow project sync now runs inside it.
 2. **The ADR check is a step too, so `lint` takes `pull-requests: read`.** GitHub resolves every step's action
    when the job starts, a step its `if:` would skip included, so the check stayed its own job until `v1` carried
    `adr/`. With `adr: false` the step skips, but the caller must still grant the permission.
@@ -44,7 +44,8 @@ name the check that failed.
 
 ## Consequences
 
-**Positive:** every caller's run boots five fewer VMs than before, and moving `v1` no longer adds jobs. The checks that need nothing set up skip the just download and the Node install.
+**Positive:** every caller's run boots five fewer VMs than before, and moving `v1` no longer adds jobs. The
+checks that need nothing set up skip the just download and the Node install.
 
 **Negative / risks:** the shared checks run one after another, so the lint job takes as long as all of them
 together rather than the slowest; each takes seconds, against a VM boot. A check stops being reported on its own

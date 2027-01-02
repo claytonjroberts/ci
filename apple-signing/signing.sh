@@ -35,8 +35,10 @@ case "${1:-}" in
     # Apple's Developer ID G2 intermediate, so a Developer ID identity chains to Apple's root on a Mac
     # that lacks it. From apple.com/certificateauthority; the hash check catches a corrupted file.
     ca="$(dirname "$0")/DeveloperIDG2CA.cer"
-    echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $ca" | shasum -a 256 -c - >/dev/null
-    security import "$ca" -k "$keychain"
+    ca_hash=f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
+    echo "$ca_hash  $ca" | shasum -a 256 -c - >/dev/null
+    # A .p12 exported with its chain already brought it, and importing it twice fails.
+    security find-certificate -a -Z "$keychain" | grep -i "$ca_hash" >/dev/null || security import "$ca" -k "$keychain"
     # codesign may use the key without a prompt.
     security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
     # Searched first, the login keychain after it.
